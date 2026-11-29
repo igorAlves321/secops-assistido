@@ -41,8 +41,12 @@ def explanation(at):
 class FakeApi:
     """Responde no lugar da API e guarda o que foi pedido."""
 
-    def __init__(self, metrics=METRICS, down=False, ai=False, run_error=None):
+    def __init__(
+        self, metrics=METRICS, down=False, ai=False, run_error=None, alerts=ALERTS, fail=None
+    ):
         self.metrics, self.down, self.ai, self.run_error = metrics, down, ai, run_error
+        self.alerts = alerts
+        self.fail = fail or {}  # prefixo do caminho -> exceção que a chamada levanta
         self.requests = []
 
     def __call__(self, request, timeout=None):
@@ -50,6 +54,9 @@ class FakeApi:
             raise URLError("fora do ar")
         path, method = request.full_url.split("8080", 1)[1], request.get_method()
         self.requests.append((method, path))
+        for prefix, exc in self.fail.items():
+            if path.startswith(prefix):
+                raise exc
         route = path.split("?")[0]
         if route == "/health":
             body = {"status": "ok"}
@@ -58,7 +65,7 @@ class FakeApi:
         elif route == "/logs":
             body = LOGS
         elif route == "/alerts":
-            body = ALERTS
+            body = self.alerts
         elif route == "/run" and self.run_error:
             raise HTTPError(
                 request.full_url,
@@ -185,3 +192,58 @@ def test_run_button_shows_api_error_detail(app):
     at.sidebar.button(key="run").click().run()
 
     assert at.sidebar.error[0].value == "linha 3: campo ausente"
+
+
+def test_detector_filter_narrows_the_alerts(app):
+    at, _ = app()
+
+    at.checkbox(key="det-iforest").uncheck().run()
+
+    assert at.selectbox[1].options == ["Nº 1 · alta · diego · 07/01/2026 17:00"]
+
+
+def test_run_button_reports_when_api_does_not_answer(app):
+    at, _ = app(fail={"/run": URLError("tempo esgotado")})
+
+    at.sidebar.button(key="run").click().run()
+
+    assert at.sidebar.error[0].value == "A API não respondeu"
+    assert not at.exception
+
+
+def test_run_button_falls_back_to_status_when_error_has_no_detail(app):
+    error = HTTPError("http://api:8080/run", 500, "Internal Server Error", {}, io.BytesIO(b"oops"))
+    at, _ = app(fail={"/run": error})
+
+    at.sidebar.button(key="run").click().run()
+
+    assert at.sidebar.error[0].value == "HTTP Error 500: Internal Server Error"
+    assert not at.exception
+
+
+def test_ai_button_keeps_template_when_api_times_out(app):
+    at, _ = app(fail={"/alerts/2/explanation?ai=True": TimeoutError("timed out")})
+
+    at.button(key="ai").click().run()
+
+    assert at.error[0].value == "A API não respondeu a tempo"
+    assert "make llm" in at.warning[0].value
+    assert explanation(at) == "Explicação do alerta 2"
+    assert not at.exception
+
+
+def test_long_alert_list_says_only_the_first_rows_are_shown(app):
+    many = [
+        {**ALERTS[0], "id": i, "timestamp": f"2026-01-07T17:{i // 60:02d}:{i % 60:02d}+00:00"}
+        for i in range(1, 202)
+    ]
+    at, _ = app(alerts=many)
+
+    assert any("Mostrando os 200 primeiros" in c.value for c in at.caption)
+    assert not at.exception
+
+
+def test_short_alert_list_has_no_truncation_notice(app):
+    at, _ = app()
+
+    assert not any("Mostrando os" in c.value for c in at.caption)
