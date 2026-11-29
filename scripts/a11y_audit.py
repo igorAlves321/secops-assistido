@@ -1,10 +1,3 @@
-"""Auditoria de acessibilidade (WCAG 2.2 AA) do dashboard, num Chromium de verdade.
-
-Roda dentro do container `a11y` do compose (`make a11y`). Falha com código 1 se achar qualquer
-violação. Cobre o que o axe-core pega e alguns pontos que ele não pega (idioma, títulos, reflow).
-O axe não decide tudo ("a revisar"); esses itens são listados, não contados como falha.
-"""
-
 import json
 import os
 import sys
@@ -21,7 +14,9 @@ AXE = next(Path(axe_playwright_python.__file__).parent.rglob("axe.min.js")).read
     encoding="utf-8"
 )
 TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]
-WIDTHS = [1280, 320]  # 320 px = tela de 1280 px com zoom de 400% (WCAG 1.4.10)
+DESKTOP_WIDTH = 1280
+ZOOM_400_PERCENT_WIDTH = 320
+WIDTHS = [DESKTOP_WIDTH, ZOOM_400_PERCENT_WIDTH]
 TABS = ["Visão geral", "Investigação"]
 
 failures: list[str] = []
@@ -73,7 +68,7 @@ def check_structure(page: Page, where: str, tab: str) -> None:
 
 
 def main() -> int:
-    try:  # garante que existem alertas para auditar
+    try:
         urlopen(Request(f"{API}/run", method="POST"), timeout=120).read()
     except OSError as exc:
         print(f"aviso: não consegui rodar a detecção ({exc}); auditando o que houver")
