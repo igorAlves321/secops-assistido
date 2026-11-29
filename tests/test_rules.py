@@ -2,6 +2,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from secops_core.alert import Alert
+from secops_core.detectors import rules
 from secops_core.detectors.rules import detect
 from secops_core.generator import generate
 from secops_core.parser import LogEvent, parse_event
@@ -107,3 +109,15 @@ def test_catches_every_generated_anomaly():
     assert len(alerts) == 7  # rajada de logins, 4 ações sensíveis, root e IP externo
     assert sum(a.score == 20 for a in alerts) == 1
     assert sum(e.is_anomaly for e in events) == 26
+
+
+def test_new_rule_only_needs_to_be_registered(monkeypatch):
+    def night_owl(events):
+        return [Alert("rules", "low", e.user, e.timestamp, "madrugada", rule="madrugada")
+                for e in events if e.timestamp.hour < 5]  # fmt: skip
+
+    monkeypatch.setattr(rules, "RULES", [*rules.RULES, night_owl])
+
+    [alert] = rules.detect([ev(seconds=-6 * 3600)])
+
+    assert alert.rule == "madrugada"

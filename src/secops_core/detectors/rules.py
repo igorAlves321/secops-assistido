@@ -1,5 +1,6 @@
 import ipaddress
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import timedelta
 
 from secops_core.alert import Alert
@@ -29,17 +30,6 @@ RULE_OF_ACTION = {a: rule for rule, actions in SENSITIVE_RULES.items() for a in 
 ROOT_USER = "root"
 FAILED_LOGIN_LIMIT = 5  # falhas seguidas que viram alerta
 FAILED_LOGIN_GAP = timedelta(minutes=5)  # pausa maior que isso encerra a sequência
-
-
-def detect(events: list[LogEvent]) -> list[Alert]:
-    """Regras determinísticas de CloudTrail. Devolve os alertas em ordem de horário."""
-    alerts = [
-        *_sensitive_actions(events),
-        *_root_activity(events),
-        *_failed_logins(events),
-        *_external_ips(events),
-    ]
-    return sorted(alerts, key=lambda a: (a.timestamp, a.user))
 
 
 def _sensitive_actions(events: list[LogEvent]) -> list[Alert]:
@@ -116,3 +106,19 @@ def _external_ips(events: list[LogEvent]) -> list[Alert]:
         for e in events
         if e.success and ipaddress.ip_address(e.source_ip).is_global
     ]
+
+
+# Cada regra recebe os eventos e devolve os seus alertas. Regra nova: escreva a função e
+# acrescente aqui; detect() não muda.
+RULES: list[Callable[[list[LogEvent]], list[Alert]]] = [
+    _sensitive_actions,
+    _root_activity,
+    _failed_logins,
+    _external_ips,
+]
+
+
+def detect(events: list[LogEvent]) -> list[Alert]:
+    """Regras determinísticas de CloudTrail. Devolve os alertas em ordem de horário."""
+    alerts = [alert for rule in RULES for alert in rule(events)]
+    return sorted(alerts, key=lambda a: (a.timestamp, a.user))
