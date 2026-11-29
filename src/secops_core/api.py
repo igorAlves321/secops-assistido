@@ -72,21 +72,25 @@ def alert(alert_id: int, conn: Conn) -> Alert:
     return _alert_or_404(conn, alert_id)
 
 
-@app.get("/alerts/{alert_id}/explanation")
+@app.get(
+    "/alerts/{alert_id}/explanation",
+    description=(
+        "Explicação do alerta. `ai=true` pede o resumo do modelo local (20 a 90 s) e "
+        "`refresh=true` pede um resumo novo. Na resposta, `ai` diz se o texto traz o resumo."
+    ),
+)
 def explanation(alert_id: int, conn: Conn, ai: bool = False, refresh: bool = False) -> dict:
-    """Explicação do alerta. O template responde na hora (com o resumo do modelo, se já houver
-    um guardado); `ai=true` pede o resumo do modelo local, que leva de 20 a 90 s e cai no
-    template se o Ollama não responder; `refresh=true` pede um resumo novo. `ai` na resposta
-    diz se o texto traz o resumo do modelo."""
     found = _alert_or_404(conn, alert_id)
     text = llm.enhance(conn, alert_id, refresh=refresh) if ai else found.explanation
     text = text or explain(found)
     return {"id": alert_id, "explanation": text, "ai": llm.MARKER in text}
 
 
-@app.get("/alerts/{alert_id}/logs")
+@app.get(
+    "/alerts/{alert_id}/logs",
+    description="Logs do usuário em volta do alerta: os mesmos que o modelo local lê.",
+)
 def alert_logs(alert_id: int, conn: Conn, limit: Limit = 500) -> list[LogEvent]:
-    """Logs do usuário em volta do alerta: os mesmos que o modelo local lê."""
     found = _alert_or_404(conn, alert_id)
     return db.get_logs(conn, found.user, *llm.context_window(found), limit)
 
@@ -96,10 +100,14 @@ def metrics(conn: Conn) -> dict:
     return db.metrics(conn)
 
 
-@app.post("/run")
+@app.post(
+    "/run",
+    description=(
+        "Lê data/logs_simulados.jsonl, roda os detectores e substitui os alertas. Linhas "
+        "inválidas são puladas e contadas em `linhas_ignoradas`, com as primeiras em `avisos`."
+    ),
+)
 def run(conn: Conn) -> dict:
-    """Lê data/logs_simulados.jsonl, roda os detectores e substitui os alertas. Linhas
-    inválidas são puladas e contadas em `linhas_ignoradas`, com as primeiras em `avisos`."""
     path = config.logs_path()
     if not path.exists():
         raise HTTPException(404, f"{path} não existe; rode `make generate`")
