@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
-from secops_core.detectors.iforest import detect
+from secops_core.detectors.iforest import _usual_ip, detect
 from secops_core.generator import generate
 from secops_core.parser import LogEvent, parse_event
 
@@ -54,3 +54,15 @@ def test_flagged_burst_becomes_one_alert():
     alerts = detect(events)
 
     assert sum("20 evento(s)" in a.description for a in alerts) == 1
+
+
+def test_brute_force_does_not_become_the_victims_usual_ip():
+    events = [parse_event(raw) for raw in generate(50, seed=42)]  # caso do relatório de QA
+
+    assert _usual_ip(events, "bruno") == "10.0.1.12"
+
+
+def test_usual_ip_of_user_with_only_failures_uses_all_events():
+    failures = [LogEvent(T0, "eva", "203.0.113.50", "ConsoleLogin", False)] * 3
+
+    assert _usual_ip(failures, "eva") == "203.0.113.50"

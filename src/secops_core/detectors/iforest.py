@@ -16,13 +16,18 @@ GROUP_GAP = timedelta(
 MIN_EVENTS = 50
 
 
+def _usual_ip(events: list[LogEvent], user: str) -> str:
+    """IP mais comum nos acessos que deram certo: um ataque de força bruta, com dezenas de
+    falhas de um IP só, não pode virar o "habitual" da vítima. Sem nenhum sucesso, usa todos."""
+    mine = [e for e in events if e.user == user]
+    ok = [e for e in mine if e.success] or mine
+    return Counter(e.source_ip for e in ok).most_common(1)[0][0]
+
+
 def _features(events: list[LogEvent]) -> np.ndarray:
     """Uma linha por evento, na ordem recebida."""
     action_freq = Counter(e.action for e in events)
-    usual_ip = {
-        user: Counter(e.source_ip for e in events if e.user == user).most_common(1)[0][0]
-        for user in {e.user for e in events}
-    }
+    usual_ip = {user: _usual_ip(events, user) for user in {e.user for e in events}}
     by_user = defaultdict(list)  # user -> [(segundos, falhou)], ordenado
     for e in sorted(events, key=lambda e: e.timestamp):
         by_user[e.user].append((e.timestamp.timestamp(), not e.success))
