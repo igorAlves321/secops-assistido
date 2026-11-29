@@ -10,12 +10,11 @@ from secops_core.merge import alert_end
 from secops_core.parser import LogEvent
 
 MARKER = "Atividade em volta do alerta (resumo do modelo local, pode conter erros):"
-CONTEXT = timedelta(minutes=30)  # logs do usuário antes do início e depois do fim do alerta
+CONTEXT_MARGIN = timedelta(minutes=30)
 MAX_CONTEXT_LINES = 25
 
 
 def _lines(context: list[LogEvent]) -> list[str]:
-    """Uma linha por trecho; eventos seguidos iguais viram uma linha com a contagem."""
     lines = []
     for (action, ip, success), group in groupby(
         context, lambda e: (e.action, e.source_ip, e.success)
@@ -47,8 +46,7 @@ def build_prompt(alert: Alert, context: list[LogEvent]) -> str:
 
 
 def context_window(alert: Alert) -> tuple[datetime, datetime]:
-    """Período dos logs que explicam o alerta: o comportamento todo, com folga dos dois lados."""
-    return alert.timestamp - CONTEXT, alert_end(alert) + CONTEXT
+    return alert.timestamp - CONTEXT_MARGIN, alert_end(alert) + CONTEXT_MARGIN
 
 
 def enhance(
@@ -57,21 +55,19 @@ def enhance(
     ask: Callable[[str], str | None] | None = None,
     refresh: bool = False,
 ) -> str | None:
-    """Explicação do alerta: template e, se o modelo responder, a análise dele. A versão
-    com análise é guardada no banco; se o modelo falhar, devolve só o template e tenta
-    de novo no próximo pedido. `refresh` ignora a análise guardada e pergunta de novo (se
-    falhar, a antiga continua no banco). None se o alerta não existe."""
     alert = db.get_alert(conn, alert_id)
     if alert is None:
         return None
-    if alert.explanation and MARKER in alert.explanation and not refresh:
+    has_saved_summary = alert.explanation and MARKER in alert.explanation
+    if has_saved_summary and not refresh:
         return alert.explanation
 
     context = db.get_logs(conn, alert.user, *context_window(alert), limit=500)
-    answer = (ask or ollama.ask)(build_prompt(alert, context))
-    base = (alert.explanation or explain(alert)).split(f"\n\n{MARKER}")[0]
-    if answer is None:
-        return base
-    text = f"{base}\n\n{MARKER}\n{answer}"
+    ask = ask or ollama.ask
+    summary = ask(build_prompt(alert, context))
+    template_text = (alert.explanation or explain(alert)).split(f"\n\n{MARKER}")[0]
+    if summary is None:
+        return template_text
+    text = f"{template_text}\n\n{MARKER}\n{summary}"
     db.set_explanation(conn, alert_id, text)
     return text

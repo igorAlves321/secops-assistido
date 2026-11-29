@@ -7,11 +7,10 @@ from secops_core.merge import merge
 from secops_core.parser import LogEvent, load_jsonl
 
 DETECTORS = [rules, zscore, iforest]
-MAX_WARNINGS = 5  # linhas inválidas citadas no resumo; o total vai em linhas_ignoradas
+MAX_LISTED_WARNINGS = 5
 
 
 def run(conn: sqlite3.Connection, events: list[LogEvent]) -> dict[str, int]:
-    """Substitui os logs e os alertas do banco pelos desta execução."""
     db.clear_logs(conn)
     db.insert_logs(conn, events)
     raw = [alert for detector in DETECTORS for alert in detector.detect(events)]
@@ -28,7 +27,7 @@ def run(conn: sqlite3.Connection, events: list[LogEvent]) -> dict[str, int]:
 
 
 def skipped_summary(skipped: list[str]) -> dict:
-    return {"linhas_ignoradas": len(skipped), "avisos": skipped[:MAX_WARNINGS]}
+    return {"linhas_ignoradas": len(skipped), "avisos": skipped[:MAX_LISTED_WARNINGS]}
 
 
 def main() -> None:

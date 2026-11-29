@@ -23,21 +23,21 @@ def make_db():
 
 def test_prompt_has_alert_and_only_nearby_logs_of_the_user():
     conn, alert = make_db()
-    context = db.get_logs(conn, "diego", T0 - llm.CONTEXT, T0 + llm.CONTEXT)
+    context = db.get_logs(conn, "diego", T0 - llm.CONTEXT_MARGIN, T0 + llm.CONTEXT_MARGIN)
 
     prompt = llm.build_prompt(alert, context)
 
     assert "20 logins falhos de diego" in prompt
-    assert "(20 eventos)" in prompt  # sem o GetObject de 3h depois nem os logs da alice
+    assert "(20 eventos)" in prompt
     assert "17:00:00–17:01:54 ConsoleLogin de 203.0.113.50 (FALHOU) ×20" in prompt
-    assert prompt.count("ConsoleLogin") == 1  # as 20 linhas viraram uma
+    assert prompt.count("ConsoleLogin") == 1
     assert "... e mais" not in prompt
 
 
 def test_prompt_truncates_long_context(monkeypatch):
     _, alert = make_db()
     monkeypatch.setattr(llm, "MAX_CONTEXT_LINES", 3)
-    alternating = [  # ações diferentes em sequência: nada se agrupa
+    alternating = [
         LogEvent(T0 + timedelta(seconds=i), "diego", "10.0.1.14", f"Acao{i}", True)
         for i in range(10)
     ]
@@ -73,7 +73,7 @@ def test_enhance_adds_model_analysis_and_stores_it():
 
     text = llm.enhance(conn, alert.id, ask=fake)
 
-    assert "Por que importa:" in text  # o template continua lá
+    assert "Por que importa:" in text
     assert text.endswith(f"{llm.MARKER}\nForça bruta clássica.")
     assert "(20 eventos)" in prompts[0]
     assert db.get_alert(conn, alert.id).explanation == text
@@ -95,7 +95,7 @@ def test_enhance_falls_back_to_template_and_retries_later():
     text = llm.enhance(conn, alert.id, ask=lambda p: None)
 
     assert "Por que importa:" in text and llm.MARKER not in text
-    assert db.get_alert(conn, alert.id).explanation is None  # nada guardado: tenta de novo
+    assert db.get_alert(conn, alert.id).explanation is None
     assert llm.MARKER in llm.enhance(conn, alert.id, ask=lambda p: "agora foi")
 
 

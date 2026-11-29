@@ -9,30 +9,29 @@ log = logging.getLogger(__name__)
 
 
 class LogParseError(ValueError):
-    """Linha de log inválida; a mensagem diz qual linha e por quê."""
+    pass
 
 
 @dataclass(frozen=True)
 class LogEvent:
-    timestamp: datetime  # sempre com fuso (UTC se a origem vier sem)
+    timestamp: datetime
     user: str
     source_ip: str
     action: str
     success: bool
-    is_anomaly: bool = False  # gabarito do gerador; logs reais não têm
+    is_anomaly: bool = False
 
 
-TYPES = {"timestamp": str, "user": str, "source_ip": str, "action": str, "success": bool}
+EXPECTED_TYPES = {"timestamp": str, "user": str, "source_ip": str, "action": str, "success": bool}
 
 
 def parse_event(raw: dict) -> LogEvent:
-    """Valida o tipo de cada campo: nada de converter null em "none" ou "false" em True."""
     try:
-        fields = {name: raw[name] for name in TYPES}
+        fields = {name: raw[name] for name in EXPECTED_TYPES}
     except (KeyError, TypeError) as exc:
         raise LogParseError(f"campo ausente: {exc!r}") from exc
     fields["is_anomaly"] = raw.get("is_anomaly", False)
-    for name, kind in {**TYPES, "is_anomaly": bool}.items():
+    for name, kind in {**EXPECTED_TYPES, "is_anomaly": bool}.items():
         if not isinstance(fields[name], kind):
             raise LogParseError(f"{name} deve ser {kind.__name__}, veio {fields[name]!r}")
     try:
@@ -49,21 +48,20 @@ def parse_event(raw: dict) -> LogEvent:
 
 
 def parse_lines(lines, skipped: list[str] | None = None) -> list[LogEvent]:
-    """Linha inválida é pulada com um aviso (no log e em `skipped`), sem derrubar as outras.
-    Só é erro se nenhuma linha prestar: aí o arquivo inteiro está errado."""
-    events, bad = [], []
+    events, invalid_lines = [], []
     for number, line in enumerate(lines, start=1):
         if not line.strip():
             continue
         try:
             events.append(parse_event(json.loads(line)))
         except (json.JSONDecodeError, LogParseError) as exc:
-            bad.append(f"linha {number}: {exc}")
-            log.warning("ignorada a %s", bad[-1])
-    if bad and not events:
-        raise LogParseError(f"nenhuma linha válida; {bad[0]}")
+            invalid_lines.append(f"linha {number}: {exc}")
+            log.warning("ignorada a %s", invalid_lines[-1])
+
+    if invalid_lines and not events:
+        raise LogParseError(f"nenhuma linha válida; {invalid_lines[0]}")
     if skipped is not None:
-        skipped.extend(bad)
+        skipped.extend(invalid_lines)
     return events
 
 

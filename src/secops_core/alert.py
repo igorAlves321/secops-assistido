@@ -1,17 +1,17 @@
 from dataclasses import dataclass
 from datetime import datetime
 
-SEVERITY_LABELS = {"high": "alta", "medium": "média", "low": "baixa"}  # como aparece na tela
+SEVERITY_LABELS = {"high": "alta", "medium": "média", "low": "baixa"}
 
 
 @dataclass(frozen=True)
 class Alert:
-    detector: str  # "zscore", "rules" ou "iforest"
-    severity: str  # "low", "medium" ou "high"
+    detector: str
+    severity: str
     user: str
-    timestamp: datetime  # início do comportamento suspeito
+    timestamp: datetime
     description: str
     score: float | None = None
     explanation: str | None = None
-    rule: str | None = None  # qual regra gerou o alerta; escolhe o template de explicação
-    id: int | None = None  # preenchido pelo banco
+    rule: str | None = None
+    id: int | None = None

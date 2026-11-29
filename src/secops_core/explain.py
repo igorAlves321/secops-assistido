@@ -6,14 +6,13 @@ from secops_core.alert import SEVERITY_LABELS, Alert
 
 _env = Environment(
     loader=FileSystemLoader(Path(__file__).parent / "templates"),
-    undefined=StrictUndefined,  # variável faltando é bug, não texto em branco
+    undefined=StrictUndefined,
     trim_blocks=True,
     keep_trailing_newline=False,
 )
 
 
 def explain(alert: Alert) -> str:
-    """Explicação em português para um alerta, a partir do template da sua regra."""
     try:
         template = _env.get_template(f"{alert.rule}.j2")
     except TemplateNotFound:
