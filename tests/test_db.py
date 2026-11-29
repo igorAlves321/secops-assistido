@@ -10,11 +10,6 @@ from secops_core.parser import LogEvent
 WHEN = datetime(2026, 1, 5, 9, 0, tzinfo=UTC)
 
 
-@pytest.fixture
-def conn():
-    return db.connect(":memory:")
-
-
 def event(user="alice", action="GetObject", minute=0, anomaly=False):
     return LogEvent(WHEN.replace(minute=minute), user, "10.0.1.11", action, True, anomaly)
 
@@ -78,6 +73,7 @@ def test_connect_migrates_old_unique_logs_table(tmp_path):
     old.close()
 
     conn = db.connect(path)
+    db.create_tables(conn)
     db.insert_logs(conn, [event()])
 
     assert db.get_logs(conn) == [event(), event()]

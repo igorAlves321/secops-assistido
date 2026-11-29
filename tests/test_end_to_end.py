@@ -16,9 +16,8 @@ def covers(alert, event):
 
 
 @pytest.mark.parametrize("seed", [1, 2, 3])
-def test_pipeline_finds_every_planted_anomaly_without_false_high_alerts(seed):
+def test_pipeline_finds_every_planted_anomaly_without_false_high_alerts(conn, seed):
     events = [parse_event(raw) for raw in generator.generate(1000, seed=seed)]
-    conn = db.connect(":memory:")
 
     pipeline.run(conn, events)
 
@@ -32,12 +31,12 @@ def test_pipeline_finds_every_planted_anomaly_without_false_high_alerts(seed):
 
 def test_full_flow_through_the_api(tmp_path, monkeypatch):
     monkeypatch.setenv("SECOPS_DATA_DIR", str(tmp_path))
-    client = TestClient(app)
-
     generator.main(["--events", "500"])
-    summary = client.post("/run").json()
-    high = client.get("/alerts", params={"severity": "high"}).json()
-    explanation = client.get(f"/alerts/{high[0]['id']}/explanation").json()
+    with TestClient(app) as client:
+        summary = client.post("/run").json()
+        high = client.get("/alerts", params={"severity": "high"}).json()
+        explanation = client.get(f"/alerts/{high[0]['id']}/explanation").json()
+        severities = client.get("/metrics").json()["alerts_by_severity"]
 
     assert summary["logs"] > 500 and summary["alertas"] >= 4
     assert {a["rule"] for a in high} == {
@@ -48,4 +47,4 @@ def test_full_flow_through_the_api(tmp_path, monkeypatch):
         "login_falho",
     }
     assert explanation["ai"] is False and "O que fazer:" in explanation["explanation"]
-    assert client.get("/metrics").json()["alerts_by_severity"]["high"] == len(high)
+    assert severities["high"] == len(high)

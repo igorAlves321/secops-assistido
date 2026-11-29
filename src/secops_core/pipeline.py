@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 from dataclasses import replace
 
 from secops_core import config, db
@@ -27,10 +28,11 @@ def skipped_summary(skipped: list[str]) -> dict:
 
 
 def main() -> None:
-    conn = db.connect()
     skipped = []
     events = load_jsonl(config.logs_path(), skipped)
-    print({**run(conn, events), **skipped_summary(skipped)})
+    with closing(db.connect()) as conn:
+        db.create_tables(conn)
+        print({**run(conn, events), **skipped_summary(skipped)})
 
 
 if __name__ == "__main__":

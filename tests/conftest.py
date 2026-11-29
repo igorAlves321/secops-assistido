@@ -5,6 +5,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
+from secops_core import db
+
 
 @pytest.fixture(autouse=True)
 def ollama_off(monkeypatch):
@@ -40,3 +42,11 @@ def fake_ollama(monkeypatch):
     monkeypatch.setenv("OLLAMA_MODEL", "modelo-teste")
     yield server
     server.shutdown()
+
+
+@pytest.fixture
+def conn():
+    connection = db.connect(":memory:")
+    db.create_tables(connection)
+    yield connection
+    connection.close()

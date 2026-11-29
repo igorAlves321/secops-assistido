@@ -1,5 +1,6 @@
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, closing
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -10,7 +11,15 @@ from secops_core.alert import Alert
 from secops_core.explain import explain
 from secops_core.parser import LogEvent, LogParseError, load_jsonl
 
-app = FastAPI(title="SecOps Assistido")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    with closing(db.connect()) as conn:
+        db.create_tables(conn)
+    yield
+
+
+app = FastAPI(title="SecOps Assistido", lifespan=lifespan)
 
 Limit = Annotated[int, Query(ge=1, le=5000)]
 Offset = Annotated[int, Query(ge=0, description="itens a pular, para paginar")]

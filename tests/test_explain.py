@@ -53,8 +53,7 @@ def test_unknown_rule_uses_default_template():
     assert "marcou esse comportamento" in explain(make("desconhecida", "zscore", "low"))
 
 
-def test_pipeline_stores_an_explanation_for_every_alert():
-    conn = db.connect(":memory:")
+def test_pipeline_stores_an_explanation_for_every_alert(conn):
     pipeline.run(conn, [parse_event(raw) for raw in generate(1000, seed=42)])
 
     alerts = db.get_alerts(conn)
@@ -75,5 +74,6 @@ def test_old_database_gets_rule_column(tmp_path):
     old.close()
 
     conn = db.connect(path)
+    db.create_tables(conn)
 
     assert "rule" in {r["name"] for r in conn.execute("PRAGMA table_info(alerts)")}

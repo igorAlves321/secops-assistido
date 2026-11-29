@@ -14,8 +14,7 @@ def events():
     return [parse_event(raw) for raw in generate(1000, seed=42)]
 
 
-def test_run_stores_logs_and_alerts(events):
-    conn = db.connect(":memory:")
+def test_run_stores_logs_and_alerts(conn, events):
 
     summary = pipeline.run(conn, events)
 
@@ -24,8 +23,7 @@ def test_run_stores_logs_and_alerts(events):
     assert len(db.get_logs(conn, limit=10_000)) == summary["logs"]
 
 
-def test_run_twice_does_not_duplicate(events):
-    conn = db.connect(":memory:")
+def test_run_twice_does_not_duplicate(conn, events):
     first = pipeline.run(conn, events)
 
     second = pipeline.run(conn, events)
@@ -35,8 +33,7 @@ def test_run_twice_does_not_duplicate(events):
     assert len(db.get_alerts(conn)) == first["alertas"]
 
 
-def test_run_with_a_new_file_replaces_the_old_logs(events):
-    conn = db.connect(":memory:")
+def test_run_with_a_new_file_replaces_the_old_logs(conn, events):
     pipeline.run(conn, events)
     other = [parse_event(raw) for raw in generate(300, seed=7)]
 
@@ -45,8 +42,7 @@ def test_run_with_a_new_file_replaces_the_old_logs(events):
     assert db.get_logs(conn, limit=10_000) == sorted(other, key=lambda e: e.timestamp)
 
 
-def test_every_generated_anomaly_is_covered(events):
-    conn = db.connect(":memory:")
+def test_every_generated_anomaly_is_covered(conn, events):
     pipeline.run(conn, events)
     alerts = db.get_alerts(conn)
 

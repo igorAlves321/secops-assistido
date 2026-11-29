@@ -1,4 +1,5 @@
 import json
+from contextlib import closing
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,7 +18,8 @@ def test_health():
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("SECOPS_DATA_DIR", str(tmp_path))
-    return TestClient(app)
+    with TestClient(app) as client:
+        yield client
 
 
 @pytest.fixture
@@ -156,8 +158,8 @@ def test_explanation_defaults_to_template(loaded):
 
 def test_explanation_shows_saved_ai_summary(loaded):
     first = loaded.get("/alerts", params={"severity": "high"}).json()[0]
-    conn = db.connect()
-    db.set_explanation(conn, first["id"], f"{first['explanation']}\n\n{llm.MARKER}\nresumo")
+    with closing(db.connect()) as conn:
+        db.set_explanation(conn, first["id"], f"{first['explanation']}\n\n{llm.MARKER}\nresumo")
 
     body = loaded.get(f"/alerts/{first['id']}/explanation").json()
 

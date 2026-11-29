@@ -41,11 +41,14 @@ def connect(path: str | Path | None = None) -> sqlite3.Connection:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, timeout=30, check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    return conn
+
+
+def create_tables(conn: sqlite3.Connection) -> None:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.executescript(SCHEMA)
     _remove_old_unique_key_from_logs(conn)
     _add_rule_column_to_old_alerts(conn)
-    return conn
 
 
 def _remove_old_unique_key_from_logs(conn: sqlite3.Connection) -> None:

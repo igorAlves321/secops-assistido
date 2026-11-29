@@ -1,5 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from secops_core import db, llm
 from secops_core.alert import Alert
 from secops_core.parser import LogEvent
@@ -7,8 +9,8 @@ from secops_core.parser import LogEvent
 T0 = datetime(2026, 1, 5, 17, 0, tzinfo=UTC)
 
 
-def make_db():
-    conn = db.connect(":memory:")
+@pytest.fixture
+def scenario(conn):
     events = [
         LogEvent(T0 + timedelta(seconds=6 * i), "diego", "203.0.113.50", "ConsoleLogin", False)
         for i in range(20)
@@ -21,8 +23,8 @@ def make_db():
     return conn, db.get_alerts(conn)[0]
 
 
-def test_prompt_has_alert_and_only_nearby_logs_of_the_user():
-    conn, alert = make_db()
+def test_prompt_has_alert_and_only_nearby_logs_of_the_user(scenario):
+    conn, alert = scenario
     context = db.get_logs(conn, "diego", T0 - llm.CONTEXT_MARGIN, T0 + llm.CONTEXT_MARGIN)
 
     prompt = llm.build_prompt(alert, context)
@@ -34,8 +36,8 @@ def test_prompt_has_alert_and_only_nearby_logs_of_the_user():
     assert "... e mais" not in prompt
 
 
-def test_prompt_truncates_long_context(monkeypatch):
-    _, alert = make_db()
+def test_prompt_truncates_long_context(scenario, monkeypatch):
+    _, alert = scenario
     monkeypatch.setattr(llm, "MAX_CONTEXT_LINES", 3)
     alternating = [
         LogEvent(T0 + timedelta(seconds=i), "diego", "10.0.1.14", f"Acao{i}", True)
@@ -48,8 +50,7 @@ def test_prompt_truncates_long_context(monkeypatch):
     assert "... e mais 7 trechos" in prompt
 
 
-def test_zscore_context_covers_the_whole_alert_hour():
-    conn = db.connect(":memory:")
+def test_zscore_context_covers_the_whole_alert_hour(conn):
     peak = [
         LogEvent(T0 + timedelta(minutes=45, seconds=i), "carla", "10.0.1.13", "GetObject", True)
         for i in range(30)
@@ -63,8 +64,8 @@ def test_zscore_context_covers_the_whole_alert_hour():
     assert "(30 eventos)" in prompts[0]
 
 
-def test_enhance_adds_model_analysis_and_stores_it():
-    conn, alert = make_db()
+def test_enhance_adds_model_analysis_and_stores_it(scenario):
+    conn, alert = scenario
     prompts = []
 
     def fake(prompt):
@@ -79,8 +80,8 @@ def test_enhance_adds_model_analysis_and_stores_it():
     assert db.get_alert(conn, alert.id).explanation == text
 
 
-def test_enhance_is_cached_after_success():
-    conn, alert = make_db()
+def test_enhance_is_cached_after_success(scenario):
+    conn, alert = scenario
     llm.enhance(conn, alert.id, ask=lambda p: "primeira")
 
     def must_not_be_called(prompt):
@@ -89,8 +90,8 @@ def test_enhance_is_cached_after_success():
     assert "primeira" in llm.enhance(conn, alert.id, ask=must_not_be_called)
 
 
-def test_enhance_falls_back_to_template_and_retries_later():
-    conn, alert = make_db()
+def test_enhance_falls_back_to_template_and_retries_later(scenario):
+    conn, alert = scenario
 
     text = llm.enhance(conn, alert.id, ask=lambda p: None)
 
@@ -99,8 +100,8 @@ def test_enhance_falls_back_to_template_and_retries_later():
     assert llm.MARKER in llm.enhance(conn, alert.id, ask=lambda p: "agora foi")
 
 
-def test_enhance_refresh_asks_again_and_replaces_the_summary():
-    conn, alert = make_db()
+def test_enhance_refresh_asks_again_and_replaces_the_summary(scenario):
+    conn, alert = scenario
     llm.enhance(conn, alert.id, ask=lambda p: "primeira")
 
     text = llm.enhance(conn, alert.id, ask=lambda p: "segunda", refresh=True)
@@ -110,8 +111,8 @@ def test_enhance_refresh_asks_again_and_replaces_the_summary():
     assert db.get_alert(conn, alert.id).explanation == text
 
 
-def test_enhance_refresh_failure_keeps_the_old_summary():
-    conn, alert = make_db()
+def test_enhance_refresh_failure_keeps_the_old_summary(scenario):
+    conn, alert = scenario
     old = llm.enhance(conn, alert.id, ask=lambda p: "primeira")
 
     text = llm.enhance(conn, alert.id, ask=lambda p: None, refresh=True)
@@ -120,12 +121,12 @@ def test_enhance_refresh_failure_keeps_the_old_summary():
     assert db.get_alert(conn, alert.id).explanation == old
 
 
-def test_enhance_unknown_alert():
-    assert llm.enhance(db.connect(":memory:"), 999, ask=lambda p: "x") is None
+def test_enhance_unknown_alert(conn):
+    assert llm.enhance(conn, 999, ask=lambda p: "x") is None
 
 
-def test_enhance_end_to_end_with_fake_ollama(fake_ollama):
-    conn, alert = make_db()
+def test_enhance_end_to_end_with_fake_ollama(scenario, fake_ollama):
+    conn, alert = scenario
 
     assert llm.enhance(conn, alert.id).endswith("Parece força bruta.")
     assert "20 logins falhos de diego" in fake_ollama.requests[0]["prompt"]
