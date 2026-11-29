@@ -1,57 +1,61 @@
-"""Consolidação de alertas: vários detectores apontando o mesmo comportamento viram um alerta."""
-
 from collections import defaultdict
 from dataclasses import replace
 from datetime import datetime, timedelta
 
 from secops_core.alert import Alert
 
-SEVERITY = {"low": 0, "medium": 1, "high": 2}
-TRUST = {"rules": 2, "iforest": 1, "zscore": 0}  # desempate: regra explícita vale mais
-WINDOW = timedelta(minutes=5)
-SPAN = {"zscore": timedelta(hours=1)}  # o alerta do Z-Score cobre a hora inteira
+SEVERITY_RANK = {"low": 0, "medium": 1, "high": 2}
+DETECTOR_PRIORITY = {"rules": 2, "iforest": 1, "zscore": 0}
+DEFAULT_DURATION = timedelta(minutes=5)
+DURATION_BY_DETECTOR = {"zscore": timedelta(hours=1)}
 
 
 def alert_end(alert: Alert) -> datetime:
-    """Até onde vai o comportamento que o alerta cobre."""
-    return alert.timestamp + SPAN.get(alert.detector, WINDOW)
+    return alert.timestamp + DURATION_BY_DETECTOR.get(alert.detector, DEFAULT_DURATION)
 
 
 def merge(alerts: list[Alert]) -> list[Alert]:
-    """Junta alertas do mesmo usuário cujas janelas se sobrepõem. Fica o mais grave, com a
-    lista de quem mais o confirmou na descrição; regras diferentes nunca se apagam."""
-    by_user = defaultdict(list)
+    alerts_by_user = defaultdict(list)
     for alert in alerts:
-        by_user[alert.user].append(alert)
+        alerts_by_user[alert.user].append(alert)
 
     merged = []
-    for group in by_user.values():
-        group.sort(key=lambda a: a.timestamp)
-        cluster, end = [group[0]], alert_end(group[0])
-        for alert in [*group[1:], None]:  # None fecha o último grupo
-            if alert and alert.timestamp < end:
-                cluster.append(alert)
-                end = max(end, alert_end(alert))
-                continue
-            merged.extend(_pick(cluster))
-            cluster, end = ([alert], alert_end(alert)) if alert else ([], None)
-    return sorted(merged, key=lambda a: (a.timestamp, a.user))
+    for user_alerts in alerts_by_user.values():
+        for group in _overlapping_groups(user_alerts):
+            merged.extend(_most_relevant(group))
+    return sorted(merged, key=lambda alert: (alert.timestamp, alert.user))
 
 
-def _pick(cluster: list[Alert]) -> list[Alert]:
-    """O mais grave do grupo e, além dele, o mais grave de cada outra regra violada."""
-    best, *rest = sorted(
-        cluster, key=lambda a: (SEVERITY[a.severity], TRUST[a.detector]), reverse=True
+def _overlapping_groups(alerts: list[Alert]) -> list[list[Alert]]:
+    groups = []
+    group_end = None
+    for alert in sorted(alerts, key=lambda alert: alert.timestamp):
+        starts_new_group = group_end is None or alert.timestamp >= group_end
+        if starts_new_group:
+            groups.append([])
+            group_end = alert_end(alert)
+        groups[-1].append(alert)
+        group_end = max(group_end, alert_end(alert))
+    return groups
+
+
+def _most_relevant(group: list[Alert]) -> list[Alert]:
+    best, *others = sorted(
+        group,
+        key=lambda alert: (SEVERITY_RANK[alert.severity], DETECTOR_PRIORITY[alert.detector]),
+        reverse=True,
     )
     kept, dropped = [best], []
-    seen = {best.rule} if best.detector == "rules" else set()
-    for alert in rest:
-        if alert.detector == "rules" and alert.rule not in seen:
+    rules_kept = {best.rule} if best.detector == "rules" else set()
+    for alert in others:
+        if alert.detector == "rules" and alert.rule not in rules_kept:
             kept.append(alert)
-            seen.add(alert.rule)
+            rules_kept.add(alert.rule)
         else:
             dropped.append(alert)
-    others = sorted({a.detector for a in dropped} - {best.detector})
-    if others:
-        kept[0] = replace(best, description=f"{best.description} (também: {', '.join(others)})")
+
+    confirming_detectors = sorted({alert.detector for alert in dropped} - {best.detector})
+    if confirming_detectors:
+        also = ", ".join(confirming_detectors)
+        kept[0] = replace(best, description=f"{best.description} (também: {also})")
     return kept
