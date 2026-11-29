@@ -40,12 +40,29 @@ def test_same_event_in_the_same_second_is_kept_twice(conn):
     assert db.get_logs(conn) == [failed, ok, ok]
 
 
-def test_clear_logs(conn):
+def test_replace_logs_and_alerts_swaps_both_tables(conn):
     db.insert_logs(conn, [event(), event(minute=5)])
+    db.insert_alerts(conn, [alert(), alert()])
 
-    db.clear_logs(conn)
+    db.replace_logs_and_alerts(conn, [event("bruno")], [alert()])
 
-    assert db.get_logs(conn) == []
+    assert db.get_logs(conn) == [event("bruno")]
+    assert len(db.get_alerts(conn)) == 1
+
+
+def test_replace_logs_and_alerts_keeps_old_data_when_it_fails(conn, monkeypatch):
+    db.insert_logs(conn, [event()])
+    db.insert_alerts(conn, [alert()])
+
+    def broken_write(conn, alerts):
+        raise sqlite3.OperationalError("disco cheio")
+
+    monkeypatch.setattr(db, "_write_alerts", broken_write)
+    with pytest.raises(sqlite3.OperationalError):
+        db.replace_logs_and_alerts(conn, [event("bruno")], [alert()])
+
+    assert db.get_logs(conn) == [event()]
+    assert len(db.get_alerts(conn)) == 1
 
 
 def test_connect_migrates_old_unique_logs_table(tmp_path):
@@ -118,14 +135,6 @@ def test_get_alert_and_set_explanation(conn):
 
     assert db.get_alert(conn, saved.id).explanation == "Muitas falhas de login."
     assert db.get_alert(conn, 999) is None
-
-
-def test_clear_alerts(conn):
-    db.insert_alerts(conn, [alert(), alert()])
-
-    db.clear_alerts(conn)
-
-    assert db.get_alerts(conn) == []
 
 
 def test_connect_creates_file_in_data_dir(tmp_path, monkeypatch):

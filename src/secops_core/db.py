@@ -68,21 +68,55 @@ def _utc(when: datetime | None) -> str | None:
     return when.astimezone(UTC).isoformat() if when else None
 
 
-def insert_logs(conn: sqlite3.Connection, events: list[LogEvent]) -> None:
-    with conn:
-        conn.executemany(
-            "INSERT INTO logs (timestamp, user, source_ip, action, success, is_anomaly)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
-            [
-                (_utc(e.timestamp), e.user, e.source_ip, e.action, e.success, e.is_anomaly)
-                for e in events
-            ],
-        )
-
-
-def clear_logs(conn: sqlite3.Connection) -> None:
+def replace_logs_and_alerts(
+    conn: sqlite3.Connection, events: list[LogEvent], alerts: list[Alert]
+) -> None:
     with conn:
         conn.execute("DELETE FROM logs")
+        conn.execute("DELETE FROM alerts")
+        _write_logs(conn, events)
+        _write_alerts(conn, alerts)
+
+
+def insert_logs(conn: sqlite3.Connection, events: list[LogEvent]) -> None:
+    with conn:
+        _write_logs(conn, events)
+
+
+def insert_alerts(conn: sqlite3.Connection, alerts: list[Alert]) -> None:
+    with conn:
+        _write_alerts(conn, alerts)
+
+
+def _write_logs(conn: sqlite3.Connection, events: list[LogEvent]) -> None:
+    conn.executemany(
+        "INSERT INTO logs (timestamp, user, source_ip, action, success, is_anomaly)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        [
+            (_utc(e.timestamp), e.user, e.source_ip, e.action, e.success, e.is_anomaly)
+            for e in events
+        ],
+    )
+
+
+def _write_alerts(conn: sqlite3.Connection, alerts: list[Alert]) -> None:
+    conn.executemany(
+        "INSERT INTO alerts (detector, severity, user, timestamp, description, score,"
+        " explanation, rule) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            (
+                a.detector,
+                a.severity,
+                a.user,
+                _utc(a.timestamp),
+                a.description,
+                a.score,
+                a.explanation,
+                a.rule,
+            )
+            for a in alerts
+        ],
+    )
 
 
 def get_logs(
@@ -115,27 +149,6 @@ def get_logs(
         )
         for r in rows
     ]
-
-
-def insert_alerts(conn: sqlite3.Connection, alerts: list[Alert]) -> None:
-    with conn:
-        conn.executemany(
-            "INSERT INTO alerts (detector, severity, user, timestamp, description, score,"
-            " explanation, rule) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            [
-                (
-                    a.detector,
-                    a.severity,
-                    a.user,
-                    _utc(a.timestamp),
-                    a.description,
-                    a.score,
-                    a.explanation,
-                    a.rule,
-                )
-                for a in alerts
-            ],
-        )
 
 
 def _alert(row: sqlite3.Row) -> Alert:
@@ -177,11 +190,6 @@ def get_alert(conn: sqlite3.Connection, alert_id: int) -> Alert | None:
 def set_explanation(conn: sqlite3.Connection, alert_id: int, explanation: str) -> None:
     with conn:
         conn.execute("UPDATE alerts SET explanation = ? WHERE id = ?", [explanation, alert_id])
-
-
-def clear_alerts(conn: sqlite3.Connection) -> None:
-    with conn:
-        conn.execute("DELETE FROM alerts")
 
 
 def _count_by(conn: sqlite3.Connection, table: str, column: str) -> dict[str, int]:

@@ -1,4 +1,5 @@
 import sqlite3
+from dataclasses import replace
 
 from secops_core import config, db
 from secops_core.detectors import iforest, rules, zscore
@@ -11,17 +12,12 @@ MAX_LISTED_WARNINGS = 5
 
 
 def run(conn: sqlite3.Connection, events: list[LogEvent]) -> dict[str, int]:
-    db.clear_logs(conn)
-    db.insert_logs(conn, events)
-    raw = [alert for detector in DETECTORS for alert in detector.detect(events)]
-    alerts = merge(raw)
-    db.clear_alerts(conn)
-    db.insert_alerts(conn, alerts)
-    for saved in db.get_alerts(conn):
-        db.set_explanation(conn, saved.id, explain(saved))
+    raw_alerts = [alert for detector in DETECTORS for alert in detector.detect(events)]
+    alerts = [replace(alert, explanation=explain(alert)) for alert in merge(raw_alerts)]
+    db.replace_logs_and_alerts(conn, events, alerts)
     return {
         "logs": len(events),
-        "alertas_brutos": len(raw),
+        "alertas_brutos": len(raw_alerts),
         "alertas": len(alerts),
     }
 
