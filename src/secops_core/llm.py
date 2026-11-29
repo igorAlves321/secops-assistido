@@ -9,8 +9,8 @@ from urllib.request import Request, urlopen
 from secops_core import db
 from secops_core.alert import Alert
 from secops_core.explain import explain
+from secops_core.merge import alert_end
 from secops_core.parser import LogEvent
-from secops_core.pipeline import alert_end
 
 MARKER = "Atividade em volta do alerta (resumo do modelo local, pode conter erros):"
 CONTEXT = timedelta(minutes=30)  # logs do usuário antes do início e depois do fim do alerta
