@@ -42,10 +42,17 @@ class FakeApi:
     """Responde no lugar da API e guarda o que foi pedido."""
 
     def __init__(
-        self, metrics=METRICS, down=False, ai=False, run_error=None, alerts=ALERTS, fail=None
+        self,
+        metrics=METRICS,
+        down=False,
+        ai=False,
+        run_error=None,
+        alerts=ALERTS,
+        fail=None,
+        logs=LOGS,
     ):
         self.metrics, self.down, self.ai, self.run_error = metrics, down, ai, run_error
-        self.alerts = alerts
+        self.alerts, self.logs = alerts, logs
         self.fail = fail or {}  # prefixo do caminho -> exceção que a chamada levanta
         self.requests = []
 
@@ -63,7 +70,7 @@ class FakeApi:
         elif route == "/metrics":
             body = self.metrics
         elif route == "/logs":
-            body = LOGS
+            body = self.logs
         elif route == "/alerts":
             body = self.alerts
         elif route == "/run" and self.run_error:
@@ -256,3 +263,14 @@ def test_logs_without_alerts_show_a_message_instead_of_crashing(app):
     assert not at.exception
     assert any("Nenhum alerta detectado" in i.value for i in at.info)
     assert at.metric[1].value == "0"
+
+
+def test_timestamps_with_and_without_microseconds(app):
+    logs = [{**LOGS[0], "timestamp": "2026-01-07T09:00:00+00:00"},
+            {**LOGS[1], "timestamp": "2026-01-07T10:00:01.123456+00:00"}]  # fmt: skip
+    alerts = [{**ALERTS[0], "timestamp": "2026-01-07T17:00:00.5+00:00"}, ALERTS[1]]
+
+    at, _ = app(logs=logs, alerts=alerts)
+
+    assert not at.exception
+    assert "Nº 1 · alta · diego · 07/01/2026 17:00" in at.selectbox[1].options

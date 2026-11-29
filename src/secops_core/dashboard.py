@@ -26,7 +26,7 @@ def call(path: str, method: str = "GET", timeout: float = 10, **params):
 
 def when(value) -> pd.Series:
     """Horário legível em português, em vez do ISO cru."""
-    return pd.to_datetime(value).dt.strftime("%d/%m/%Y %H:%M")
+    return pd.to_datetime(value, format="ISO8601").dt.strftime("%d/%m/%Y %H:%M")
 
 
 def api_error(exc: HTTPError) -> str:
@@ -80,7 +80,7 @@ overview, investigation = st.tabs(["Visão geral", "Investigação"])
 
 with overview:
     logs = pd.DataFrame(call("/logs", limit=5000))
-    logs["timestamp"] = pd.to_datetime(logs["timestamp"])
+    logs["timestamp"] = pd.to_datetime(logs["timestamp"], format="ISO8601")  # com ou sem µs
     hourly = logs.set_index("timestamp").resample("h").size().rename("Eventos").rename_axis("Hora")
     peak = hourly.idxmax()
     st.header("Eventos por hora", anchor=False)
