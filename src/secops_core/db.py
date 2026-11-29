@@ -32,37 +32,43 @@ CREATE TABLE IF NOT EXISTS alerts (
 CREATE INDEX IF NOT EXISTS idx_alerts_timestamp ON alerts (timestamp);
 CREATE INDEX IF NOT EXISTS idx_alerts_severity ON alerts (severity);
 """
-# Versões antigas tinham UNIQUE (timestamp, user, source_ip, action) na tabela logs.
-OLD_LOGS_KEY = "SELECT 1 FROM sqlite_master WHERE name = 'sqlite_autoindex_logs_1'"
+OLD_UNIQUE_KEY_ON_LOGS = "SELECT 1 FROM sqlite_master WHERE name = 'sqlite_autoindex_logs_1'"
 
 
 def connect(path: str | Path | None = None) -> sqlite3.Connection:
-    """Abre (e cria, se preciso) o banco. Use ':memory:' nos testes."""
     path = str(path or config.db_path())
     if path != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, timeout=30, check_same_thread=False)  # uma conexão por requisição
+    conn = sqlite3.connect(path, timeout=30, check_same_thread=False)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")  # leitores (API) não travam com o pipeline gravando
+    conn.execute("PRAGMA journal_mode=WAL")
     conn.executescript(SCHEMA)
-    if conn.execute(OLD_LOGS_KEY).fetchone():  # banco antigo: a chave descartava eventos legítimos
-        conn.executescript(
-            "BEGIN; ALTER TABLE logs RENAME TO logs_old;"
-            " DROP INDEX idx_logs_timestamp; DROP INDEX idx_logs_user;"
-            f"{SCHEMA} INSERT INTO logs SELECT * FROM logs_old; DROP TABLE logs_old; COMMIT;"
-        )
-    if "rule" not in {r["name"] for r in conn.execute("PRAGMA table_info(alerts)")}:
-        conn.execute("ALTER TABLE alerts ADD COLUMN rule TEXT")  # banco criado antes da coluna
+    _remove_old_unique_key_from_logs(conn)
+    _add_rule_column_to_old_alerts(conn)
     return conn
 
 
+def _remove_old_unique_key_from_logs(conn: sqlite3.Connection) -> None:
+    if not conn.execute(OLD_UNIQUE_KEY_ON_LOGS).fetchone():
+        return
+    conn.executescript(
+        "BEGIN; ALTER TABLE logs RENAME TO logs_old;"
+        " DROP INDEX idx_logs_timestamp; DROP INDEX idx_logs_user;"
+        f"{SCHEMA} INSERT INTO logs SELECT * FROM logs_old; DROP TABLE logs_old; COMMIT;"
+    )
+
+
+def _add_rule_column_to_old_alerts(conn: sqlite3.Connection) -> None:
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(alerts)")}
+    if "rule" not in columns:
+        conn.execute("ALTER TABLE alerts ADD COLUMN rule TEXT")
+
+
 def _utc(when: datetime | None) -> str | None:
-    """Horários ficam no banco sempre em UTC, para a comparação de texto bater com a de datas."""
     return when.astimezone(UTC).isoformat() if when else None
 
 
 def insert_logs(conn: sqlite3.Connection, events: list[LogEvent]) -> None:
-    """Grava os eventos. Dois eventos iguais no mesmo segundo são dois eventos."""
     with conn:
         conn.executemany(
             "INSERT INTO logs (timestamp, user, source_ip, action, success, is_anomaly)"
@@ -75,7 +81,6 @@ def insert_logs(conn: sqlite3.Connection, events: list[LogEvent]) -> None:
 
 
 def clear_logs(conn: sqlite3.Connection) -> None:
-    """Apaga os logs, para cada execução do pipeline refletir só o arquivo lido."""
     with conn:
         conn.execute("DELETE FROM logs")
 
@@ -89,7 +94,6 @@ def get_logs(
     action: str | None = None,
     offset: int = 0,
 ) -> list[LogEvent]:
-    """Logs em ordem de horário; `start` é inclusivo e `end` exclusivo."""
     filters = {
         "user = ?": user,
         "action = ?": action,
@@ -176,7 +180,6 @@ def set_explanation(conn: sqlite3.Connection, alert_id: int, explanation: str) -
 
 
 def clear_alerts(conn: sqlite3.Connection) -> None:
-    """Apaga os alertas, para o pipeline poder reprocessar sem duplicar."""
     with conn:
         conn.execute("DELETE FROM alerts")
 
@@ -189,7 +192,6 @@ def _count_by(conn: sqlite3.Connection, table: str, column: str) -> dict[str, in
 
 
 def metrics(conn: sqlite3.Connection) -> dict:
-    """Números para o painel: totais e quebras dos alertas por gravidade, detector e usuário."""
     return {
         "logs": conn.execute("SELECT COUNT(*) FROM logs").fetchone()[0],
         "alerts": conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0],
