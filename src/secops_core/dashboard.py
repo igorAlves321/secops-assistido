@@ -127,6 +127,9 @@ with overview:
 with investigation:
     alerts = pd.DataFrame(call("/alerts", limit=5000))
     st.header("Alertas", anchor=False)
+    if alerts.empty:  # sem alertas o DataFrame nem tem colunas
+        st.info("Nenhum alerta detectado nos logs analisados.")
+        st.stop()
     left, middle, right = st.columns(3)
     # Checkboxes nativos em vez de multiselect: sem chips, e cada rótulo se explica sozinho.
     with left:

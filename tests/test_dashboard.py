@@ -247,3 +247,12 @@ def test_short_alert_list_has_no_truncation_notice(app):
     at, _ = app()
 
     assert not any("Mostrando os" in c.value for c in at.caption)
+
+
+def test_logs_without_alerts_show_a_message_instead_of_crashing(app):
+    at, _ = app(alerts=[], metrics={**METRICS, "alerts": 0, "alerts_by_severity": {},
+                                    "alerts_by_detector": {}, "alerts_by_user": {}})  # fmt: skip
+
+    assert not at.exception
+    assert any("Nenhum alerta detectado" in i.value for i in at.info)
+    assert at.metric[1].value == "0"
