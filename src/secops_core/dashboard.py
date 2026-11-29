@@ -67,10 +67,14 @@ def kpis(metrics: dict) -> None:
     cols[3].metric("Usuários com alerta", len(metrics["alerts_by_user"]))
 
 
+def events_per_hour(counts: dict[str, int]) -> pd.Series:
+    hourly = pd.Series(counts, dtype=int)
+    hourly.index = pd.to_datetime(hourly.index, format="ISO8601")
+    return hourly.resample("h").sum().rename("Eventos").rename_axis("Hora")
+
+
 def overview(metrics: dict) -> None:
-    logs = pd.DataFrame(call("/logs", limit=5000))
-    logs["timestamp"] = pd.to_datetime(logs["timestamp"], format="ISO8601")
-    hourly = logs.set_index("timestamp").resample("h").size().rename("Eventos").rename_axis("Hora")
+    hourly = events_per_hour(metrics["events_by_hour"])
     peak = hourly.idxmax()
     st.header("Eventos por hora", anchor=False)
     st.markdown(

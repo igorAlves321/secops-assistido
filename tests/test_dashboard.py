@@ -50,6 +50,7 @@ METRICS = {
     "alerts_by_severity": {"high": 1, "medium": 1},
     "alerts_by_detector": {"rules": 1, "iforest": 1},
     "alerts_by_user": {"diego": 1, "alice": 1},
+    "events_by_hour": {log["timestamp"]: 1 for log in LOGS},
 }
 
 
@@ -69,13 +70,12 @@ class FakeApi:
         run_error=None,
         alerts=ALERTS,
         fail=None,
-        logs=LOGS,
         run_summary=None,
         alert_logs=LOGS,
         cached=False,
     ):
         self.metrics, self.down, self.ai, self.run_error = metrics, down, ai, run_error
-        self.alerts, self.logs, self.alert_logs = alerts, logs, alert_logs
+        self.alerts, self.alert_logs = alerts, alert_logs
         self.cached = cached
         self.run_summary = run_summary or {"logs": 9, "alertas_brutos": 3, "alertas": 2}
         self.fail = fail or {}
@@ -94,8 +94,6 @@ class FakeApi:
             body = {"status": "ok"}
         elif route == "/metrics":
             body = self.metrics
-        elif route == "/logs":
-            body = self.logs
         elif route == "/alerts":
             body = self.alerts
         elif route == "/run" and self.run_error:
@@ -160,6 +158,18 @@ def test_shows_kpis_and_charts(app):
         "Alertas altos": "1",
         "Usuários com alerta": "2",
     }
+
+
+def test_overview_uses_hourly_counts_from_the_api(app):
+    hourly = {"2026-01-07T09:00:00+00:00": 3, "2026-01-07T12:00:00+00:00": 7}
+
+    at, api = app(metrics={**METRICS, "events_by_hour": hourly})
+
+    assert not at.exception
+    assert any("Pico de **7 eventos** em 07/01/2026 às 12:00" in m.value for m in at.markdown)
+    assert not any(path.startswith("/logs") for _, path in api.requests)
+    [daily] = [h for h in at.get("html") if "Eventos por dia" in h.proto.body]
+    assert "<td>10</td><td>7</td>" in daily.proto.body
 
 
 def test_shows_template_explanation_of_the_first_alert_by_time(app):
@@ -304,14 +314,10 @@ def test_logs_without_alerts_show_a_message_instead_of_crashing(app):
     assert at.metric[1].value == "0"
 
 
-def test_timestamps_with_and_without_microseconds(app):
-    logs = [
-        {**LOGS[0], "timestamp": "2026-01-07T09:00:00+00:00"},
-        {**LOGS[1], "timestamp": "2026-01-07T10:00:01.123456+00:00"},
-    ]
+def test_alert_timestamps_with_and_without_microseconds(app):
     alerts = [{**ALERTS[0], "timestamp": "2026-01-07T17:00:00.5+00:00"}, ALERTS[1]]
 
-    at, _ = app(logs=logs, alerts=alerts)
+    at, _ = app(alerts=alerts)
 
     assert not at.exception
     assert "Nº 1 · alta · diego · 07/01/2026 17:00" in at.selectbox[1].options

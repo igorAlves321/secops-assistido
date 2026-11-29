@@ -209,4 +209,13 @@ def metrics(conn: sqlite3.Connection) -> dict:
         "alerts_by_severity": _count_by(conn, "alerts", "severity"),
         "alerts_by_detector": _count_by(conn, "alerts", "detector"),
         "alerts_by_user": _count_by(conn, "alerts", "user"),
+        "events_by_hour": _events_by_hour(conn),
     }
+
+
+def _events_by_hour(conn: sqlite3.Connection) -> dict[str, int]:
+    rows = conn.execute(
+        "SELECT substr(timestamp, 1, 13) || ':00:00+00:00' AS hour, COUNT(*) AS events"
+        " FROM logs GROUP BY hour ORDER BY hour"
+    )
+    return {row["hour"]: row["events"] for row in rows}

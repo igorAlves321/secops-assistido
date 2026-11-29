@@ -35,6 +35,23 @@ def test_same_event_in_the_same_second_is_kept_twice(conn):
     assert db.get_logs(conn) == [failed, ok, ok]
 
 
+def test_metrics_count_events_per_utc_hour(conn):
+    brt = timezone(timedelta(hours=-3))
+    db.insert_logs(
+        conn,
+        [
+            event(minute=5),
+            event(minute=59),
+            LogEvent(datetime(2026, 1, 5, 7, 30, 0, 123456, brt), "bruno", "10.0.1.12", "x", True),
+        ],
+    )
+
+    assert db.metrics(conn)["events_by_hour"] == {
+        "2026-01-05T09:00:00+00:00": 2,
+        "2026-01-05T10:00:00+00:00": 1,
+    }
+
+
 def test_replace_logs_and_alerts_swaps_both_tables(conn):
     db.insert_logs(conn, [event(), event(minute=5)])
     db.insert_alerts(conn, [alert(), alert()])

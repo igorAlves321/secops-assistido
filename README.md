@@ -50,7 +50,7 @@ Documentação interativa em `/docs`.
 | `GET /alerts/{id}/logs` | logs do usuário em volta do alerta (os mesmos que o Ollama lê) |
 | `GET /alerts/{id}/explanation` | explicação por template; `?ai=true` pede também o resumo do Ollama (20 a 90 s); `&refresh=true` pede um resumo novo |
 | `GET /logs` | logs, com filtros `user`, `action`, `start`, `end`, `limit` e `offset` |
-| `GET /metrics` | totais e quebras por gravidade, detector e usuário |
+| `GET /metrics` | totais, quebras dos alertas por gravidade, detector e usuário, e eventos por hora (UTC) |
 
 ### Limites que você precisa saber
 
