@@ -1,13 +1,11 @@
-import os
 import sqlite3
 from collections.abc import Iterator
 from datetime import datetime
-from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 
-from secops_core import db, llm, pipeline
+from secops_core import config, db, llm, pipeline
 from secops_core.alert import Alert
 from secops_core.explain import explain
 from secops_core.parser import LogEvent, LogParseError, load_jsonl
@@ -102,7 +100,7 @@ def metrics(conn: Conn) -> dict:
 def run(conn: Conn) -> dict:
     """Lê data/logs_simulados.jsonl, roda os detectores e substitui os alertas. Linhas
     inválidas são puladas e contadas em `linhas_ignoradas`, com as primeiras em `avisos`."""
-    path = Path(os.environ.get("SECOPS_DATA_DIR", "data")) / "logs_simulados.jsonl"
+    path = config.logs_path()
     if not path.exists():
         raise HTTPException(404, f"{path} não existe; rode `make generate`")
     skipped = []

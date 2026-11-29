@@ -1,8 +1,8 @@
-import os
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
+from secops_core import config
 from secops_core.alert import Alert
 from secops_core.parser import LogEvent
 
@@ -36,13 +36,9 @@ CREATE INDEX IF NOT EXISTS idx_alerts_severity ON alerts (severity);
 OLD_LOGS_KEY = "SELECT 1 FROM sqlite_master WHERE name = 'sqlite_autoindex_logs_1'"
 
 
-def default_path() -> Path:
-    return Path(os.environ.get("SECOPS_DATA_DIR", "data")) / "secops.db"
-
-
 def connect(path: str | Path | None = None) -> sqlite3.Connection:
     """Abre (e cria, se preciso) o banco. Use ':memory:' nos testes."""
-    path = str(path or default_path())
+    path = str(path or config.db_path())
     if path != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, timeout=30, check_same_thread=False)  # uma conexão por requisição

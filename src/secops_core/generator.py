@@ -1,9 +1,9 @@
 import argparse
 import json
-import os
 import random
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
+
+from secops_core import config
 
 USERS = {"alice": "10.0.1.11", "bruno": "10.0.1.12", "carla": "10.0.1.13", "diego": "10.0.1.14"}
 ACTIONS = ["ConsoleLogin", "GetObject", "PutObject", "ListBuckets", "DescribeInstances"]
@@ -68,7 +68,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args(argv)
 
-    out = Path(os.environ.get("SECOPS_DATA_DIR", "data")) / "logs_simulados.jsonl"
+    out = config.logs_path()
     out.parent.mkdir(parents=True, exist_ok=True)
     logs = generate(args.events, args.seed)
     out.write_text("".join(json.dumps(log) + "\n" for log in logs), encoding="utf-8")

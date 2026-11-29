@@ -1,11 +1,9 @@
-import os
 import sqlite3
 from collections import defaultdict
 from dataclasses import replace
 from datetime import datetime, timedelta
-from pathlib import Path
 
-from secops_core import db
+from secops_core import config, db
 from secops_core.alert import Alert
 from secops_core.detectors import iforest, rules, zscore
 from secops_core.explain import explain
@@ -86,10 +84,9 @@ def skipped_summary(skipped: list[str]) -> dict:
 
 
 def main() -> None:
-    path = Path(os.environ.get("SECOPS_DATA_DIR", "data")) / "logs_simulados.jsonl"
     conn = db.connect()
     skipped = []
-    events = load_jsonl(path, skipped)
+    events = load_jsonl(config.logs_path(), skipped)
     print({**run(conn, events), **skipped_summary(skipped)})
 
 
