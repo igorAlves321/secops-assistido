@@ -1,12 +1,9 @@
-import json
-import os
 import sqlite3
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from itertools import groupby
-from urllib.request import Request, urlopen
 
-from secops_core import db
+from secops_core import db, ollama
 from secops_core.alert import Alert
 from secops_core.explain import explain
 from secops_core.merge import alert_end
@@ -15,34 +12,6 @@ from secops_core.parser import LogEvent
 MARKER = "Atividade em volta do alerta (resumo do modelo local, pode conter erros):"
 CONTEXT = timedelta(minutes=30)  # logs do usuário antes do início e depois do fim do alerta
 MAX_CONTEXT_LINES = 25
-MAX_TOKENS = 150  # a CPU gera ~5 tokens/s; limita a espera
-DEFAULT_URL = "http://localhost:11434"  # Ollama instalado na própria máquina, fora do Docker
-DEFAULT_MODEL = "qwen2.5:3b"
-
-
-def ask_ollama(prompt: str) -> str | None:
-    """Pergunta ao Ollama. Devolve None se ele estiver desligado (OLLAMA_URL vazio), não
-    responder a tempo ou responder algo inútil: quem chama cai no template."""
-    url = os.environ.get("OLLAMA_URL", DEFAULT_URL)
-    model = os.environ.get("OLLAMA_MODEL", DEFAULT_MODEL)
-    if not url or not model:
-        return None
-    body = json.dumps(
-        {
-            "model": model,
-            "prompt": prompt,
-            "stream": False,
-            "keep_alive": "30m",  # evita recarregar o modelo (~30 s) a cada pedido
-            "options": {"num_predict": MAX_TOKENS, "temperature": 0.2},
-        }
-    ).encode()
-    request = Request(f"{url}/api/generate", body, {"Content-Type": "application/json"})
-    try:
-        with urlopen(request, timeout=float(os.environ.get("OLLAMA_TIMEOUT", "120"))) as response:
-            answer = json.load(response)["response"].strip()
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):  # rede, JSON ou formato
-        return None
-    return answer or None
 
 
 def _lines(context: list[LogEvent]) -> list[str]:
@@ -99,7 +68,7 @@ def enhance(
         return alert.explanation
 
     context = db.get_logs(conn, alert.user, *context_window(alert), limit=500)
-    answer = (ask or ask_ollama)(build_prompt(alert, context))
+    answer = (ask or ollama.ask)(build_prompt(alert, context))
     base = (alert.explanation or explain(alert)).split(f"\n\n{MARKER}")[0]
     if answer is None:
         return base

@@ -3,7 +3,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from secops_core import db, generator, llm
+from secops_core import db, generator, llm, ollama
 from secops_core.api import app
 
 
@@ -169,7 +169,7 @@ def test_explanation_ai_falls_back_when_ollama_is_off(loaded):
 
 
 def test_explanation_ai_uses_the_model_when_it_answers(loaded, monkeypatch):
-    monkeypatch.setattr(llm, "ask_ollama", lambda prompt: "resumo falso")
+    monkeypatch.setattr(ollama, "ask", lambda prompt: "resumo falso")
     first = loaded.get("/alerts").json()[0]
 
     body = loaded.get(f"/alerts/{first['id']}/explanation", params={"ai": True}).json()

@@ -1,90 +1,10 @@
-import json
-import threading
-import time
 from datetime import UTC, datetime, timedelta
-from http.server import BaseHTTPRequestHandler, HTTPServer
-
-import pytest
 
 from secops_core import db, llm
 from secops_core.alert import Alert
 from secops_core.parser import LogEvent
 
 T0 = datetime(2026, 1, 5, 17, 0, tzinfo=UTC)
-
-
-@pytest.fixture
-def ollama(monkeypatch):
-    """Ollama falso: responde com `server.reply` (ou dorme `server.delay` s) e guarda o pedido."""
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_POST(self):
-            server.requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
-            time.sleep(server.delay)
-            data = (
-                server.reply
-                if isinstance(server.reply, bytes)
-                else json.dumps(server.reply).encode()
-            )
-            self.send_response(200)
-            self.end_headers()
-            try:
-                self.wfile.write(data)
-            except OSError:  # o cliente desistiu por timeout
-                pass
-
-        def log_message(self, *args):
-            pass
-
-    server = HTTPServer(("127.0.0.1", 0), Handler)
-    server.requests, server.delay, server.reply = [], 0, {"response": " Parece força bruta. "}
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    monkeypatch.setenv("OLLAMA_URL", f"http://127.0.0.1:{server.server_port}")
-    monkeypatch.setenv("OLLAMA_MODEL", "modelo-teste")
-    yield server
-    server.shutdown()
-
-
-def test_ask_returns_stripped_answer(ollama):
-    assert llm.ask_ollama("oi") == "Parece força bruta."
-    assert ollama.requests[0]["model"] == "modelo-teste"
-    assert ollama.requests[0]["stream"] is False
-
-
-def test_ask_with_empty_url_is_off(monkeypatch):
-    monkeypatch.setenv("OLLAMA_URL", "")
-
-    assert llm.ask_ollama("oi") is None
-
-
-def test_ask_defaults_to_local_ollama(ollama, monkeypatch):
-    monkeypatch.delenv("OLLAMA_URL")
-    monkeypatch.delenv("OLLAMA_MODEL")
-    monkeypatch.setattr(llm, "DEFAULT_URL", f"http://127.0.0.1:{ollama.server_port}")
-
-    assert llm.ask_ollama("oi") == "Parece força bruta."
-    assert ollama.requests[0]["model"] == "qwen2.5:3b"
-
-
-def test_ask_unreachable_returns_none(monkeypatch):
-    monkeypatch.setenv("OLLAMA_URL", "http://127.0.0.1:1")
-    monkeypatch.setenv("OLLAMA_MODEL", "m")
-
-    assert llm.ask_ollama("oi") is None
-
-
-def test_ask_timeout_returns_none(ollama, monkeypatch):
-    ollama.delay = 1
-    monkeypatch.setenv("OLLAMA_TIMEOUT", "0.2")
-
-    assert llm.ask_ollama("oi") is None
-
-
-@pytest.mark.parametrize("reply", [b"isso nao e json", {"outro": 1}, {"response": "  "}, [1, 2]])
-def test_ask_bad_reply_returns_none(ollama, reply):
-    ollama.reply = reply
-
-    assert llm.ask_ollama("oi") is None
 
 
 def make_db():
@@ -204,8 +124,8 @@ def test_enhance_unknown_alert():
     assert llm.enhance(db.connect(":memory:"), 999, ask=lambda p: "x") is None
 
 
-def test_enhance_end_to_end_with_fake_ollama(ollama):
+def test_enhance_end_to_end_with_fake_ollama(fake_ollama):
     conn, alert = make_db()
 
     assert llm.enhance(conn, alert.id).endswith("Parece força bruta.")
-    assert "20 logins falhos de diego" in ollama.requests[0]["prompt"]
+    assert "20 logins falhos de diego" in fake_ollama.requests[0]["prompt"]

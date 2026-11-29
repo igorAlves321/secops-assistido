@@ -36,7 +36,7 @@ gerador ──> logs_simulados.jsonl ──> parser ──> detectores ──> p
 3. **Pipeline** (`pipeline.py`, `merge.py`): roda os três, junta alertas do mesmo usuário com janelas que se
    sobrepõem (fica o mais grave, com os detectores que concordaram; regras diferentes
    nunca se apagam) e grava no SQLite, substituindo os logs e alertas da execução anterior.
-4. **Explicação** (`explain.py`, `llm.py`): todo alerta tem uma explicação por template Jinja2, na hora.
+4. **Explicação** (`explain.py`, `llm.py`, `ollama.py`): todo alerta tem uma explicação por template Jinja2, na hora.
    Sob demanda, o Ollama acrescenta um resumo da atividade em volta do alerta; se ele falhar, vale o template.
 
 ### API
