@@ -24,7 +24,7 @@ def contrast_on_white(hex_color: str) -> float:
 
 @pytest.mark.parametrize("color", [charts.INK, charts.MUTED, charts.BLUE])
 def test_palette_meets_wcag_aa_on_white(color):
-    assert contrast_on_white(color) >= 4.5  # texto: 1.4.3; gráficos e foco: 1.4.11 exige 3
+    assert contrast_on_white(color) >= 4.5
 
 
 def test_bars_are_a_real_table_with_headers():
@@ -40,7 +40,7 @@ def test_bars_are_proportional_and_hidden_from_screen_readers():
     html = charts.bars_html("c", "x", {"a": 5, "b": 10})
 
     assert re.findall(r"width:(\d+)%", html) == ["50", "100"]
-    assert html.count('aria-hidden="true"') == 3  # 2 barras + a célula vazia do cabeçalho
+    assert html.count('aria-hidden="true"') == 3
 
 
 def test_bars_escape_html_and_accept_empty():
@@ -55,13 +55,13 @@ def hours(values):
 def test_timeseries_svg_has_one_line_and_no_per_point_nodes():
     svg = charts.timeseries_svg(hours([1, 5, 3, 9]))
 
-    assert svg.startswith('<svg xmlns="http://www.w3.org/2000/svg"')  # autônomo, para virar <img>
+    assert svg.startswith('<svg xmlns="http://www.w3.org/2000/svg"')
     assert svg.count("<polyline") == 1
     assert len(re.search(r'points="([^"]+)"', svg).group(1).split()) == 4
 
 
 def test_timeseries_labels_each_new_day_once():
-    svg = charts.timeseries_svg(hours([1] * 6))  # 22h do dia 5 até 03h do dia 6
+    svg = charts.timeseries_svg(hours([1] * 6))
 
     assert svg.count(">05/01<") == 1 and svg.count(">06/01<") == 1
 
@@ -79,7 +79,7 @@ def test_timeseries_handles_empty_input():
 def test_timeseries_figure_is_an_img_with_alt_text_not_an_svg_tag():
     html = charts.timeseries_html(hours([1, 9]), 'Pico de 9 "eventos" <b>', "Eventos")
 
-    assert "<svg" not in html  # o st.html do Streamlit remove tags <svg>
+    assert "<svg" not in html
     assert 'alt="Pico de 9 &quot;eventos&quot; &lt;b&gt;"' in html
     encoded = re.search(r'src="data:image/svg\+xml;base64,([^"]+)"', html).group(1)
     assert base64.b64decode(encoded).decode() == charts.timeseries_svg(hours([1, 9]))
@@ -89,7 +89,7 @@ def test_timeseries_figure_is_an_img_with_alt_text_not_an_svg_tag():
 def test_table_is_a_labelled_focusable_region_with_headers():
     html = charts.table_html("Alertas", ["Nº", "Usuário"], [[1, "alice"], [2, "<b>"]], "t")
 
-    assert 'role="region" tabindex="0" aria-labelledby="t-c"' in html  # rolável por teclado
+    assert 'role="region" tabindex="0" aria-labelledby="t-c"' in html
     assert '<caption id="t-c">Alertas</caption>' in html
     assert html.count('<th scope="col">') == 2
     assert '<th scope="row">1</th><td>alice</td>' in html

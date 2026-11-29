@@ -34,7 +34,6 @@ def test_odd_event_among_normal_ones_is_flagged():
 
 def test_generated_attack_and_sensitive_actions_are_found():
     events = [parse_event(raw) for raw in generate(1000, seed=42)]
-    # Root e IP externo são um evento comum cada; quem os pega são as regras, não o modelo.
     anomalies = [e for e in events if e.is_anomaly and e.action in (*SENSITIVE, "ConsoleLogin")]
     anomalies = [e for e in anomalies if e.user != "root"]
 
@@ -47,7 +46,7 @@ def test_generated_attack_and_sensitive_actions_are_found():
         )
 
     assert all(covered(e) for e in anomalies)
-    assert len(alerts) <= 15  # falsos positivos limitados pela contaminação
+    assert len(alerts) <= 15
 
 
 def test_flagged_burst_becomes_one_alert():
@@ -59,7 +58,7 @@ def test_flagged_burst_becomes_one_alert():
 
 
 def test_brute_force_does_not_become_the_victims_usual_ip():
-    events = [parse_event(raw) for raw in generate(50, seed=42)]  # caso do relatório de QA
+    events = [parse_event(raw) for raw in generate(50, seed=42)]
 
     assert _usual_ip(events, "bruno") == "10.0.1.12"
 

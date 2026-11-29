@@ -43,7 +43,7 @@ def test_distant_alerts_stay_separate():
 
 
 def test_zscore_covers_its_whole_hour():
-    zs = alert("zscore", minutes=-10)  # hora cheia: cobre até 10h50
+    zs = alert("zscore", minutes=-10)
 
     assert len(merge([zs, alert("rules", minutes=40)])) == 1
     assert len(merge([zs, alert("rules", minutes=55)])) == 2
@@ -79,9 +79,14 @@ def test_same_rule_in_the_same_window_becomes_one():
 
 def test_root_doing_sensitive_action_keeps_both_rules():
     sensitive = parse_event(
-        {"timestamp": T0.isoformat(), "user": "root", "source_ip": "10.0.1.11",
-         "action": "StopLogging", "success": True}
-    )  # fmt: skip
+        {
+            "timestamp": T0.isoformat(),
+            "user": "root",
+            "source_ip": "10.0.1.11",
+            "action": "StopLogging",
+            "success": True,
+        }
+    )
 
     result = merge(rules.detect([sensitive]))
 
@@ -89,7 +94,7 @@ def test_root_doing_sensitive_action_keeps_both_rules():
 
 
 def test_no_rule_is_lost_when_zscore_bridges_the_hour():
-    events = [parse_event(raw) for raw in generate(1000, seed=35)]  # caso do relatório de QA
+    events = [parse_event(raw) for raw in generate(1000, seed=35)]
     raw = [a for detector in pipeline.DETECTORS for a in detector.detect(events)]
 
     merged = merge(raw)

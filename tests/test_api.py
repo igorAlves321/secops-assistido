@@ -50,8 +50,13 @@ def test_run_with_corrupt_file_is_422(client, tmp_path):
 
 
 def test_run_skips_invalid_lines_and_reports_them(client, tmp_path):
-    valid = {"timestamp": "2026-01-05T09:00:00+00:00", "user": "alice",
-             "source_ip": "10.0.1.11", "action": "GetObject", "success": True}  # fmt: skip
+    valid = {
+        "timestamp": "2026-01-05T09:00:00+00:00",
+        "user": "alice",
+        "source_ip": "10.0.1.11",
+        "action": "GetObject",
+        "success": True,
+    }
     lines = [json.dumps(valid), "{ruim", json.dumps({**valid, "user": None})]
     (tmp_path / "logs_simulados.jsonl").write_text("\n".join(lines) + "\n")
 

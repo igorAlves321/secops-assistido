@@ -61,7 +61,7 @@ def test_connect_migrates_old_unique_logs_table(tmp_path):
     old.close()
 
     conn = db.connect(path)
-    db.insert_logs(conn, [event()])  # mesmo evento: antes era descartado
+    db.insert_logs(conn, [event()])
 
     assert db.get_logs(conn) == [event(), event()]
     indexes = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='index'")}
@@ -80,11 +80,11 @@ def test_get_logs_filters_by_time_range(conn):
 
     got = db.get_logs(conn, start=WHEN.replace(minute=10), end=WHEN.replace(minute=30))
 
-    assert [e.timestamp.minute for e in got] == [10, 20]  # início inclusivo, fim exclusivo
+    assert [e.timestamp.minute for e in got] == [10, 20]
 
 
 def test_timestamps_are_stored_in_utc(conn):
-    brt = datetime(2026, 1, 5, 6, 0, tzinfo=timezone(timedelta(hours=-3)))  # 09:00 UTC
+    brt = datetime(2026, 1, 5, 6, 0, tzinfo=timezone(timedelta(hours=-3)))
     db.insert_logs(conn, [LogEvent(brt, "alice", "10.0.1.11", "GetObject", True)])
 
     [got] = db.get_logs(conn, start=WHEN, end=WHEN + timedelta(minutes=1))

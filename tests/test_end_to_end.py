@@ -1,10 +1,3 @@
-"""Ponta a ponta: gerador -> JSONL -> parser -> detectores -> SQLite -> API.
-
-ATENÇÃO: os dados são sintéticos e o gerador planta justamente os padrões que as regras conhecem
-(rajada de logins falhos, ações sensíveis, root e IP externo). Estes números provam que o pipeline funciona de
-ponta a ponta, não que ele detecta ataques reais.
-"""
-
 from datetime import timedelta
 
 import pytest
@@ -32,9 +25,9 @@ def test_pipeline_finds_every_planted_anomaly_without_false_high_alerts(seed):
     alerts = db.get_alerts(conn)
     anomalies = [e for e in events if e.is_anomaly]
     high = [a for a in alerts if a.severity == "high"]
-    assert all(any(covers(a, e) for a in alerts) for e in anomalies)  # recall de 100%
-    assert high and all(any(covers(a, e) for e in anomalies) for a in high)  # precisão dos "high"
-    assert len(alerts) <= 15  # o ruído (medium) fica limitado
+    assert all(any(covers(a, e) for a in alerts) for e in anomalies)
+    assert high and all(any(covers(a, e) for e in anomalies) for a in high)
+    assert len(alerts) <= 15
 
 
 def test_full_flow_through_the_api(tmp_path, monkeypatch):
@@ -48,7 +41,11 @@ def test_full_flow_through_the_api(tmp_path, monkeypatch):
 
     assert summary["logs"] > 500 and summary["alertas"] >= 4
     assert {a["rule"] for a in high} == {
-        "adulteracao_log", "escalada_privilegio", "s3_publico", "atividade_root", "login_falho",
-    }  # fmt: skip
+        "adulteracao_log",
+        "escalada_privilegio",
+        "s3_publico",
+        "atividade_root",
+        "login_falho",
+    }
     assert explanation["ai"] is False and "O que fazer:" in explanation["explanation"]
     assert client.get("/metrics").json()["alerts_by_severity"]["high"] == len(high)

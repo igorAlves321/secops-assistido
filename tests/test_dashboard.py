@@ -10,28 +10,50 @@ from streamlit.testing.v1 import AppTest
 DASHBOARD = str(Path(__file__).parents[1] / "src/secops_core/dashboard.py")
 
 ALERTS = [
-    {"id": 1, "detector": "rules", "severity": "high", "user": "diego", "rule": "login_falho",
-     "timestamp": "2026-01-07T17:00:00+00:00", "description": "20 logins falhos de diego",
-     "score": 20.0, "explanation": None},
-    {"id": 2, "detector": "iforest", "severity": "medium", "user": "alice", "rule": "atipico",
-     "timestamp": "2026-01-06T10:00:00+00:00", "description": "1 evento atípico de alice",
-     "score": 0.6, "explanation": None},
-]  # fmt: skip
+    {
+        "id": 1,
+        "detector": "rules",
+        "severity": "high",
+        "user": "diego",
+        "rule": "login_falho",
+        "timestamp": "2026-01-07T17:00:00+00:00",
+        "description": "20 logins falhos de diego",
+        "score": 20.0,
+        "explanation": None,
+    },
+    {
+        "id": 2,
+        "detector": "iforest",
+        "severity": "medium",
+        "user": "alice",
+        "rule": "atipico",
+        "timestamp": "2026-01-06T10:00:00+00:00",
+        "description": "1 evento atípico de alice",
+        "score": 0.6,
+        "explanation": None,
+    },
+]
 LOGS = [
-    {"timestamp": f"2026-01-07T{h:02d}:00:00+00:00", "user": "diego", "source_ip": "10.0.1.14",
-     "action": "GetObject", "success": True, "is_anomaly": False}
+    {
+        "timestamp": f"2026-01-07T{h:02d}:00:00+00:00",
+        "user": "diego",
+        "source_ip": "10.0.1.14",
+        "action": "GetObject",
+        "success": True,
+        "is_anomaly": False,
+    }
     for h in range(9, 18)
-]  # fmt: skip
+]
 METRICS = {
-    "logs": 9, "alerts": 2,
+    "logs": 9,
+    "alerts": 2,
     "alerts_by_severity": {"high": 1, "medium": 1},
     "alerts_by_detector": {"rules": 1, "iforest": 1},
     "alerts_by_user": {"diego": 1, "alice": 1},
-}  # fmt: skip
+}
 
 
 def explanation(at):
-    """Texto da explicação na tela (o fake da API devolve 'Explicação do alerta N')."""
     [found] = [
         m.value for m in at.markdown if re.fullmatch(r"Explicação do alerta \d+( \+ IA)?", m.value)
     ]
@@ -39,8 +61,6 @@ def explanation(at):
 
 
 class FakeApi:
-    """Responde no lugar da API e guarda o que foi pedido."""
-
     def __init__(
         self,
         metrics=METRICS,
@@ -56,9 +76,9 @@ class FakeApi:
     ):
         self.metrics, self.down, self.ai, self.run_error = metrics, down, ai, run_error
         self.alerts, self.logs, self.alert_logs = alerts, logs, alert_logs
-        self.cached = cached  # já há resumo da IA guardado no banco
+        self.cached = cached
         self.run_summary = run_summary or {"logs": 9, "alertas_brutos": 3, "alertas": 2}
-        self.fail = fail or {}  # prefixo do caminho -> exceção que a chamada levanta
+        self.fail = fail or {}
         self.requests = []
 
     def __call__(self, request, timeout=None):
@@ -90,7 +110,7 @@ class FakeApi:
             body = self.alert_logs
         elif route == "/run":
             body = self.run_summary
-        else:  # /alerts/{id}/explanation
+        else:
             alert_id = int(route.split("/")[2])
             text = f"Explicação do alerta {alert_id}"
             cached = self.cached
@@ -135,14 +155,17 @@ def test_shows_kpis_and_charts(app):
 
     assert not at.exception
     assert {m.label: m.value for m in at.metric} == {
-        "Logs analisados": "9", "Alertas": "2", "Alertas altos": "1", "Usuários com alerta": "2",
-    }  # fmt: skip
+        "Logs analisados": "9",
+        "Alertas": "2",
+        "Alertas altos": "1",
+        "Usuários com alerta": "2",
+    }
 
 
 def test_shows_template_explanation_of_the_first_alert_by_time(app):
     at, api = app()
 
-    assert at.selectbox[1].value == 2  # ordenado por horário: o da alice (06/01) vem antes
+    assert at.selectbox[1].value == 2
     assert explanation(at) == "Explicação do alerta 2"
     assert ("GET", "/alerts/2/explanation") in api.requests
 
@@ -189,7 +212,7 @@ def test_ai_button_warns_when_model_is_off(app):
     at.button(key="ai").click().run()
 
     assert "make llm" in at.warning[0].value
-    assert explanation(at) == "Explicação do alerta 2"  # o template continua na tela
+    assert explanation(at) == "Explicação do alerta 2"
 
 
 def test_run_button_posts_and_reports(app):
@@ -265,8 +288,16 @@ def test_short_alert_list_has_no_truncation_notice(app):
 
 
 def test_logs_without_alerts_show_a_message_instead_of_crashing(app):
-    at, _ = app(alerts=[], metrics={**METRICS, "alerts": 0, "alerts_by_severity": {},
-                                    "alerts_by_detector": {}, "alerts_by_user": {}})  # fmt: skip
+    at, _ = app(
+        alerts=[],
+        metrics={
+            **METRICS,
+            "alerts": 0,
+            "alerts_by_severity": {},
+            "alerts_by_detector": {},
+            "alerts_by_user": {},
+        },
+    )
 
     assert not at.exception
     assert any("Nenhum alerta detectado" in i.value for i in at.info)
@@ -274,8 +305,10 @@ def test_logs_without_alerts_show_a_message_instead_of_crashing(app):
 
 
 def test_timestamps_with_and_without_microseconds(app):
-    logs = [{**LOGS[0], "timestamp": "2026-01-07T09:00:00+00:00"},
-            {**LOGS[1], "timestamp": "2026-01-07T10:00:01.123456+00:00"}]  # fmt: skip
+    logs = [
+        {**LOGS[0], "timestamp": "2026-01-07T09:00:00+00:00"},
+        {**LOGS[1], "timestamp": "2026-01-07T10:00:01.123456+00:00"},
+    ]
     alerts = [{**ALERTS[0], "timestamp": "2026-01-07T17:00:00.5+00:00"}, ALERTS[1]]
 
     at, _ = app(logs=logs, alerts=alerts)
@@ -285,8 +318,13 @@ def test_timestamps_with_and_without_microseconds(app):
 
 
 def test_run_button_warns_about_skipped_lines(app):
-    summary = {"logs": 9, "alertas_brutos": 3, "alertas": 2, "linhas_ignoradas": 2,
-               "avisos": ["linha 4: campo ausente: 'user'"]}  # fmt: skip
+    summary = {
+        "logs": 9,
+        "alertas_brutos": 3,
+        "alertas": 2,
+        "linhas_ignoradas": 2,
+        "avisos": ["linha 4: campo ausente: 'user'"],
+    }
     at, _ = app(run_summary=summary)
 
     at.sidebar.button(key="run").click().run()
@@ -303,7 +341,7 @@ def test_expander_lists_the_logs_around_the_alert(app):
 
     assert ("GET", "/alerts/2/logs?limit=200") in api.requests
     assert "<caption" in table.proto.body and "Logs de alice" in table.proto.body
-    assert table.proto.body.count("<tr>") == len(LOGS) + 1  # cabeçalho + uma linha por log
+    assert table.proto.body.count("<tr>") == len(LOGS) + 1
     assert "07/01/2026 09:00:00" in table.proto.body
 
 

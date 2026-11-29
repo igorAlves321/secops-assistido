@@ -8,7 +8,6 @@ T0 = datetime(2026, 1, 5, 0, 0, tzinfo=UTC)
 
 
 def hours(user, counts):
-    """Um evento por contagem, espalhados em horas consecutivas: counts[i] eventos na hora i."""
     return [
         LogEvent(T0 + timedelta(hours=h, seconds=i), user, "10.0.1.11", "GetObject", True)
         for h, count in enumerate(counts)
@@ -54,4 +53,4 @@ def test_generated_burst_is_flagged_for_its_victim():
     assert any(
         a.user == burst[0].user and a.timestamp.hour == burst[0].timestamp.hour for a in alerts
     )
-    assert len(alerts) <= 3  # poucos falsos positivos no tráfego normal
+    assert len(alerts) <= 3

@@ -8,13 +8,11 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def ollama_off(monkeypatch):
-    """Nenhum teste fala com um Ollama de verdade; quem precisa sobe um falso (test_llm.py)."""
     monkeypatch.setenv("OLLAMA_URL", "")
 
 
 @pytest.fixture
 def fake_ollama(monkeypatch):
-    """Ollama falso: responde com `server.reply` (ou dorme `server.delay` s) e guarda o pedido."""
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
@@ -29,7 +27,7 @@ def fake_ollama(monkeypatch):
             self.end_headers()
             try:
                 self.wfile.write(data)
-            except OSError:  # o cliente desistiu por timeout
+            except OSError:
                 pass
 
         def log_message(self, *args):
