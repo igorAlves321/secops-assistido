@@ -19,22 +19,30 @@ class LogEvent:
     is_anomaly: bool = False  # gabarito do gerador; logs reais não têm
 
 
+TYPES = {"timestamp": str, "user": str, "source_ip": str, "action": str, "success": bool}
+
+
 def parse_event(raw: dict) -> LogEvent:
+    """Valida o tipo de cada campo: nada de converter null em "none" ou "false" em True."""
     try:
-        when = datetime.fromisoformat(raw["timestamp"])
-        user = str(raw["user"]).strip().lower()
-        action = str(raw["action"]).strip()
-        ip = str(ipaddress.ip_address(raw["source_ip"]))
-        success = raw["success"]
-    except (KeyError, ValueError, TypeError) as exc:
-        raise LogParseError(f"campo ausente ou inválido: {exc!r}") from exc
+        fields = {name: raw[name] for name in TYPES}
+    except (KeyError, TypeError) as exc:
+        raise LogParseError(f"campo ausente: {exc!r}") from exc
+    fields["is_anomaly"] = raw.get("is_anomaly", False)
+    for name, kind in {**TYPES, "is_anomaly": bool}.items():
+        if not isinstance(fields[name], kind):
+            raise LogParseError(f"{name} deve ser {kind.__name__}, veio {fields[name]!r}")
+    try:
+        when = datetime.fromisoformat(fields["timestamp"])
+        ip = str(ipaddress.ip_address(fields["source_ip"]))
+    except ValueError as exc:
+        raise LogParseError(f"campo inválido: {exc}") from exc
+    user, action = fields["user"].strip().lower(), fields["action"].strip()
     if not user or not action:
         raise LogParseError("user e action não podem ser vazios")
-    if not isinstance(success, bool):
-        raise LogParseError(f"success deve ser booleano, veio {success!r}")
     if when.tzinfo is None:
         when = when.replace(tzinfo=UTC)
-    return LogEvent(when, user, ip, action, success, bool(raw.get("is_anomaly", False)))
+    return LogEvent(when, user, ip, action, fields["success"], fields["is_anomaly"])
 
 
 def parse_lines(lines) -> list[LogEvent]:

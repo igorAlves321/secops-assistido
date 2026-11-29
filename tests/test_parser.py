@@ -43,6 +43,15 @@ def test_missing_is_anomaly_defaults_to_false():
         {"success": "true"},
         {"user": "  "},
         {"action": ""},
+        {"user": None},
+        {"user": 123},
+        {"user": ["alice"]},
+        {"action": None},
+        {"action": False},
+        {"source_ip": 167772427},
+        {"timestamp": 1736067600},
+        {"is_anomaly": "false"},
+        {"is_anomaly": 0},
     ],
 )
 def test_parse_event_rejects_invalid(change):
