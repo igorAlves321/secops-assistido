@@ -113,7 +113,7 @@ def test_run_stores_logs_and_alerts(events):
 
     assert summary["logs"] == len(events)
     assert summary["alertas"] == len(db.get_alerts(conn)) < summary["alertas_brutos"]
-    assert len(db.get_logs(conn, limit=10_000)) == summary["novos"]
+    assert len(db.get_logs(conn, limit=10_000)) == summary["logs"]
 
 
 def test_run_twice_does_not_duplicate(events):
@@ -122,8 +122,19 @@ def test_run_twice_does_not_duplicate(events):
 
     second = pipeline.run(conn, events)
 
-    assert second["novos"] == 0
-    assert second["alertas"] == first["alertas"] == len(db.get_alerts(conn))
+    assert second == first
+    assert len(db.get_logs(conn, limit=10_000)) == len(events)
+    assert len(db.get_alerts(conn)) == first["alertas"]
+
+
+def test_run_with_a_new_file_replaces_the_old_logs(events):
+    conn = db.connect(":memory:")
+    pipeline.run(conn, events)
+    other = [parse_event(raw) for raw in generate(300, seed=7)]
+
+    pipeline.run(conn, other)
+
+    assert db.get_logs(conn, limit=10_000) == sorted(other, key=lambda e: e.timestamp)
 
 
 def test_every_generated_anomaly_is_covered(events):

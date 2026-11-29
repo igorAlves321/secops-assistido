@@ -75,7 +75,7 @@ class FakeApi:
                 io.BytesIO(json.dumps({"detail": self.run_error}).encode()),
             )
         elif route == "/run":
-            body = {"logs": 9, "novos": 9, "alertas_brutos": 3, "alertas": 2}
+            body = {"logs": 9, "alertas_brutos": 3, "alertas": 2}
         else:  # /alerts/{id}/explanation
             alert_id = int(route.split("/")[2])
             text = f"Explicação do alerta {alert_id}"

@@ -14,8 +14,7 @@ CREATE TABLE IF NOT EXISTS logs (
     source_ip TEXT NOT NULL,
     action TEXT NOT NULL,
     success INTEGER NOT NULL,
-    is_anomaly INTEGER NOT NULL,
-    UNIQUE (timestamp, user, source_ip, action)
+    is_anomaly INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_logs_timestamp ON logs (timestamp);
 CREATE INDEX IF NOT EXISTS idx_logs_user ON logs (user);
@@ -33,6 +32,8 @@ CREATE TABLE IF NOT EXISTS alerts (
 CREATE INDEX IF NOT EXISTS idx_alerts_timestamp ON alerts (timestamp);
 CREATE INDEX IF NOT EXISTS idx_alerts_severity ON alerts (severity);
 """
+# Versões antigas tinham UNIQUE (timestamp, user, source_ip, action) na tabela logs.
+OLD_LOGS_KEY = "SELECT 1 FROM sqlite_master WHERE name = 'sqlite_autoindex_logs_1'"
 
 
 def default_path() -> Path:
@@ -48,6 +49,12 @@ def connect(path: str | Path | None = None) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")  # leitores (API) não travam com o pipeline gravando
     conn.executescript(SCHEMA)
+    if conn.execute(OLD_LOGS_KEY).fetchone():  # banco antigo: a chave descartava eventos legítimos
+        conn.executescript(
+            "BEGIN; ALTER TABLE logs RENAME TO logs_old;"
+            " DROP INDEX idx_logs_timestamp; DROP INDEX idx_logs_user;"
+            f"{SCHEMA} INSERT INTO logs SELECT * FROM logs_old; DROP TABLE logs_old; COMMIT;"
+        )
     if "rule" not in {r["name"] for r in conn.execute("PRAGMA table_info(alerts)")}:
         conn.execute("ALTER TABLE alerts ADD COLUMN rule TEXT")  # banco criado antes da coluna
     return conn
@@ -58,19 +65,23 @@ def _utc(when: datetime | None) -> str | None:
     return when.astimezone(UTC).isoformat() if when else None
 
 
-def insert_logs(conn: sqlite3.Connection, events: list[LogEvent]) -> int:
-    """Grava os eventos, ignorando duplicados. Devolve quantos eram novos."""
-    before = conn.total_changes
+def insert_logs(conn: sqlite3.Connection, events: list[LogEvent]) -> None:
+    """Grava os eventos. Dois eventos iguais no mesmo segundo são dois eventos."""
     with conn:
         conn.executemany(
-            "INSERT OR IGNORE INTO logs (timestamp, user, source_ip, action, success, is_anomaly)"
+            "INSERT INTO logs (timestamp, user, source_ip, action, success, is_anomaly)"
             " VALUES (?, ?, ?, ?, ?, ?)",
             [
                 (_utc(e.timestamp), e.user, e.source_ip, e.action, e.success, e.is_anomaly)
                 for e in events
             ],
         )
-    return conn.total_changes - before
+
+
+def clear_logs(conn: sqlite3.Connection) -> None:
+    """Apaga os logs, para cada execução do pipeline refletir só o arquivo lido."""
+    with conn:
+        conn.execute("DELETE FROM logs")
 
 
 def get_logs(

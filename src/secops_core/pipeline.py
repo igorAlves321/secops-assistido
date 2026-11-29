@@ -63,8 +63,9 @@ def _pick(cluster: list[Alert]) -> list[Alert]:
 
 
 def run(conn: sqlite3.Connection, events: list[LogEvent]) -> dict[str, int]:
-    """Grava os logs, roda os detectores e substitui os alertas do banco."""
-    new_logs = db.insert_logs(conn, events)
+    """Substitui os logs e os alertas do banco pelos desta execução."""
+    db.clear_logs(conn)
+    db.insert_logs(conn, events)
     raw = [alert for detector in DETECTORS for alert in detector.detect(events)]
     alerts = merge(raw)
     db.clear_alerts(conn)
@@ -73,7 +74,6 @@ def run(conn: sqlite3.Connection, events: list[LogEvent]) -> dict[str, int]:
         db.set_explanation(conn, saved.id, explain(saved))
     return {
         "logs": len(events),
-        "novos": new_logs,
         "alertas_brutos": len(raw),
         "alertas": len(alerts),
     }

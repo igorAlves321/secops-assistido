@@ -60,7 +60,7 @@ def test_run_fills_logs_alerts_and_metrics(loaded):
 def test_run_twice_keeps_the_same_alerts(loaded):
     before = loaded.get("/metrics").json()
 
-    assert loaded.post("/run").json()["novos"] == 0
+    assert loaded.post("/run").json()["logs"] == before["logs"]
     assert loaded.get("/metrics").json() == before
 
 

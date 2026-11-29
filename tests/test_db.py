@@ -1,3 +1,4 @@
+import sqlite3
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
@@ -25,15 +26,46 @@ def alert(detector="rules", severity="high", user="alice"):
 def test_logs_roundtrip(conn):
     events = [event(minute=1), event(minute=2, anomaly=True)]
 
-    assert db.insert_logs(conn, events) == 2
+    db.insert_logs(conn, events)
+
     assert db.get_logs(conn) == events
 
 
-def test_insert_logs_ignores_duplicates(conn):
-    db.insert_logs(conn, [event()])
+def test_same_event_in_the_same_second_is_kept_twice(conn):
+    failed = LogEvent(WHEN, "alice", "10.0.1.11", "ConsoleLogin", False)
+    ok = LogEvent(WHEN, "alice", "10.0.1.11", "ConsoleLogin", True)
 
-    assert db.insert_logs(conn, [event(), event(minute=5)]) == 1
-    assert len(db.get_logs(conn)) == 2
+    db.insert_logs(conn, [failed, ok, ok])
+
+    assert db.get_logs(conn) == [failed, ok, ok]
+
+
+def test_clear_logs(conn):
+    db.insert_logs(conn, [event(), event(minute=5)])
+
+    db.clear_logs(conn)
+
+    assert db.get_logs(conn) == []
+
+
+def test_connect_migrates_old_unique_logs_table(tmp_path):
+    path = tmp_path / "antigo.db"
+    old = sqlite3.connect(path)
+    old.executescript(
+        "CREATE TABLE logs (id INTEGER PRIMARY KEY, timestamp TEXT NOT NULL, user TEXT NOT NULL,"
+        " source_ip TEXT NOT NULL, action TEXT NOT NULL, success INTEGER NOT NULL,"
+        " is_anomaly INTEGER NOT NULL, UNIQUE (timestamp, user, source_ip, action));"
+        "CREATE INDEX idx_logs_user ON logs (user);"
+        f"INSERT INTO logs VALUES (1, '{WHEN.isoformat()}', 'alice', '10.0.1.11', 'GetObject', 1, 0);"
+    )
+    old.close()
+
+    conn = db.connect(path)
+    db.insert_logs(conn, [event()])  # mesmo evento: antes era descartado
+
+    assert db.get_logs(conn) == [event(), event()]
+    indexes = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+    assert {"idx_logs_timestamp", "idx_logs_user"} <= indexes
 
 
 def test_get_logs_filters_by_user_and_limit(conn):
