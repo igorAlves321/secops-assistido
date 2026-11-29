@@ -1,5 +1,7 @@
 # SecOps Assistido
 
+[![CI](https://github.com/igorAlves321/secops-assistido/actions/workflows/ci.yml/badge.svg)](https://github.com/igorAlves321/secops-assistido/actions/workflows/ci.yml)
+
 Detecção de anomalias em logs com explicação assistida. O mesmo núcleo de detecção
 (`secops_core`) roda em dois modos: local, para desenvolvimento e teste, e híbrido AWS,
 para portfólio e produção.
@@ -122,6 +124,19 @@ Para rodar testes e depurar pelo editor, use **Dev Containers: Reopen in Contain
 | `make a11y` | audita a acessibilidade do dashboard (WCAG 2.2 AA) num Chromium; baixa ~2 GB na primeira vez |
 | `make test` / `make lint` / `make format` | pytest, ruff check e ruff format no container |
 | `make add pkg=<nome>` | adiciona uma dependência e reconstrói a imagem |
+
+### Integração contínua
+
+A cada push no `main` e em todo pull request, o GitHub Actions (`.github/workflows/ci.yml`) roda:
+
+| Job | O que verifica |
+|---|---|
+| Lint | `ruff check` e `ruff format --check` |
+| Testes | `pytest --cov`; falha se a cobertura ficar abaixo de 95% |
+| Auditoria de dependências | `pip-audit` nas versões travadas no `uv.lock` |
+
+O Dependabot (`.github/dependabot.yml`) abre, toda semana, pull requests com atualizações das
+dependências Python e das actions. Para ver a cobertura localmente: `uv run pytest --cov`.
 
 ### IA local (opcional)
 
