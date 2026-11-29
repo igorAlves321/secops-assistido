@@ -42,6 +42,7 @@ llm:
 	docker compose exec ollama ollama pull $(OLLAMA_MODEL)
 
 a11y:
+	test -f data/logs_simulados.jsonl || $(MAKE) generate  # a auditoria roda a detecção
 	docker compose up -d --wait api dashboard
 	docker compose --profile a11y run --rm a11y
 
