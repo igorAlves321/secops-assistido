@@ -128,6 +128,8 @@ Para rodar testes e depurar pelo editor, use **Dev Containers: Reopen in Contain
 O Ollama fica no profile `llm` do compose, então `./start.sh` não o sobe nem baixa o modelo
 (cerca de 2 GB). Sem ele, as explicações dos alertas vêm dos templates Jinja2. Para ligá-lo,
 rode `make llm` uma vez; o modelo fica guardado no volume `ollama`.
+Fora do Docker, o código procura um Ollama em `http://localhost:11434` com o modelo `qwen2.5:3b`;
+`OLLAMA_URL` e `OLLAMA_MODEL` trocam esses valores, e `OLLAMA_URL=` (vazio) desliga a IA.
 
 ## Referências
 

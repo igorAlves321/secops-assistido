@@ -17,7 +17,6 @@ def test_health():
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("SECOPS_DATA_DIR", str(tmp_path))
-    monkeypatch.delenv("OLLAMA_URL", raising=False)  # nenhum teste fala com o Ollama de verdade
     return TestClient(app)
 
 

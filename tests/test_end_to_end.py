@@ -39,7 +39,6 @@ def test_pipeline_finds_every_planted_anomaly_without_false_high_alerts(seed):
 
 def test_full_flow_through_the_api(tmp_path, monkeypatch):
     monkeypatch.setenv("SECOPS_DATA_DIR", str(tmp_path))
-    monkeypatch.delenv("OLLAMA_URL", raising=False)
     client = TestClient(app)
 
     generator.main(["--events", "500"])

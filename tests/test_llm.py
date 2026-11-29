@@ -51,10 +51,19 @@ def test_ask_returns_stripped_answer(ollama):
     assert ollama.requests[0]["stream"] is False
 
 
-def test_ask_without_config_returns_none(monkeypatch):
-    monkeypatch.delenv("OLLAMA_URL", raising=False)
+def test_ask_with_empty_url_is_off(monkeypatch):
+    monkeypatch.setenv("OLLAMA_URL", "")
 
     assert llm.ask_ollama("oi") is None
+
+
+def test_ask_defaults_to_local_ollama(ollama, monkeypatch):
+    monkeypatch.delenv("OLLAMA_URL")
+    monkeypatch.delenv("OLLAMA_MODEL")
+    monkeypatch.setattr(llm, "DEFAULT_URL", f"http://127.0.0.1:{ollama.server_port}")
+
+    assert llm.ask_ollama("oi") == "Parece força bruta."
+    assert ollama.requests[0]["model"] == "qwen2.5:3b"
 
 
 def test_ask_unreachable_returns_none(monkeypatch):

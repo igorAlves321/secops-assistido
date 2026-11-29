@@ -16,12 +16,15 @@ MARKER = "Atividade em volta do alerta (resumo do modelo local, pode conter erro
 CONTEXT = timedelta(minutes=30)  # logs do usuário antes do início e depois do fim do alerta
 MAX_CONTEXT_LINES = 25
 MAX_TOKENS = 150  # a CPU gera ~5 tokens/s; limita a espera
+DEFAULT_URL = "http://localhost:11434"  # Ollama instalado na própria máquina, fora do Docker
+DEFAULT_MODEL = "qwen2.5:3b"
 
 
 def ask_ollama(prompt: str) -> str | None:
-    """Pergunta ao Ollama. Devolve None se ele não estiver configurado, não responder a
-    tempo ou responder algo inútil: quem chama cai no template."""
-    url, model = os.environ.get("OLLAMA_URL"), os.environ.get("OLLAMA_MODEL")
+    """Pergunta ao Ollama. Devolve None se ele estiver desligado (OLLAMA_URL vazio), não
+    responder a tempo ou responder algo inútil: quem chama cai no template."""
+    url = os.environ.get("OLLAMA_URL", DEFAULT_URL)
+    model = os.environ.get("OLLAMA_MODEL", DEFAULT_MODEL)
     if not url or not model:
         return None
     body = json.dumps(
