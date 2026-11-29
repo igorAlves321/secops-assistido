@@ -59,7 +59,7 @@ def main(argv: list[str] | None = None) -> None:
     out = Path(os.environ.get("SECOPS_DATA_DIR", "data")) / "logs_simulados.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     logs = generate(args.events, args.seed)
-    out.write_text("".join(json.dumps(log) + "\n" for log in logs))
+    out.write_text("".join(json.dumps(log) + "\n" for log in logs), encoding="utf-8")
     print(f"{len(logs)} eventos em {out}")
 
 
