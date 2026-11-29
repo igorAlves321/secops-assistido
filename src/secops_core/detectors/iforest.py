@@ -1,5 +1,5 @@
 import math
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from datetime import timedelta
 
@@ -7,89 +7,97 @@ import numpy as np
 from sklearn.ensemble import IsolationForest
 
 from secops_core.alert import Alert
+from secops_core.grouping import consecutive_groups
 from secops_core.parser import LogEvent
 
-CONTAMINATION = 0.03  # fração dos eventos que o modelo considera anômala
-GROUP_GAP = timedelta(
-    minutes=5
-)  # eventos suspeitos do mesmo usuário até esse intervalo viram um alerta
+ANOMALY_FRACTION = 0.03
+MAX_PAUSE_BETWEEN_EVENTS = timedelta(minutes=5)
 MIN_EVENTS = 50
+OUTLIER = -1
 
 
 def _usual_ip(events: list[LogEvent], user: str) -> str:
-    """IP mais comum nos acessos que deram certo: um ataque de força bruta, com dezenas de
-    falhas de um IP só, não pode virar o "habitual" da vítima. Sem nenhum sucesso, usa todos."""
-    mine = [e for e in events if e.user == user]
-    ok = [e for e in mine if e.success] or mine
-    return Counter(e.source_ip for e in ok).most_common(1)[0][0]
+    user_events = [e for e in events if e.user == user]
+    successful = [e for e in user_events if e.success] or user_events
+    return Counter(e.source_ip for e in successful).most_common(1)[0][0]
+
+
+def _is_night(hour: int) -> bool:
+    return hour < 6 or hour >= 22
+
+
+def _rarity(action_count: int, total: int) -> float:
+    return -math.log(action_count / total)
 
 
 def _features(events: list[LogEvent]) -> np.ndarray:
-    """Uma linha por evento, na ordem recebida."""
-    action_freq = Counter(e.action for e in events)
+    action_count = Counter(e.action for e in events)
     usual_ip = {user: _usual_ip(events, user) for user in {e.user for e in events}}
-    by_user = defaultdict(list)  # user -> [(segundos, falhou)], ordenado
+
+    history = defaultdict(list)
     for e in sorted(events, key=lambda e: e.timestamp):
-        by_user[e.user].append((e.timestamp.timestamp(), not e.success))
-    times = {user: [t for t, _ in rows] for user, rows in by_user.items()}
-    fails = {user: np.cumsum([int(f) for _, f in rows]) for user, rows in by_user.items()}
+        history[e.user].append(e)
+    times = {user: [e.timestamp.timestamp() for e in rows] for user, rows in history.items()}
+    failures_so_far = {
+        user: np.cumsum([not e.success for e in rows]) for user, rows in history.items()
+    }
 
     rows = []
     for e in events:
-        t, ts = e.timestamp.timestamp(), times[e.user]
-        end = bisect_left(ts, t + 1e-6)  # inclui o próprio evento
-        last_minute = end - bisect_left(ts, t - 60)
-        start5 = bisect_left(ts, t - 300)
-        failed_5min = fails[e.user][end - 1] - (fails[e.user][start5 - 1] if start5 else 0)
+        now = e.timestamp.timestamp()
+        user_times = times[e.user]
+        user_failures = failures_so_far[e.user]
+
+        up_to_now = bisect_right(user_times, now)
+        one_minute_ago = bisect_left(user_times, now - 60)
+        five_minutes_ago = bisect_left(user_times, now - 300)
+        failures_before_window = user_failures[five_minutes_ago - 1] if five_minutes_ago else 0
+
         rows.append(
             [
                 e.timestamp.hour,
-                e.timestamp.hour < 6 or e.timestamp.hour >= 22,
+                _is_night(e.timestamp.hour),
                 not e.success,
                 e.source_ip != usual_ip[e.user],
-                -math.log(action_freq[e.action] / len(events)),
-                last_minute,
-                failed_5min,
+                _rarity(action_count[e.action], len(events)),
+                up_to_now - one_minute_ago,
+                user_failures[up_to_now - 1] - failures_before_window,
             ]
         )
     return np.array(rows, dtype=float)
 
 
 def detect(events: list[LogEvent]) -> list[Alert]:
-    """Isolation Forest sobre o comportamento de cada evento. Eventos suspeitos
-    seguidos do mesmo usuário viram um alerta só."""
     if len(events) < MIN_EVENTS:
         return []
     features = _features(events)
-    model = IsolationForest(contamination=CONTAMINATION, random_state=42).fit(features)
-    flags = model.predict(features)
-    scores = -model.score_samples(features)  # maior = mais anômalo
+    model = IsolationForest(contamination=ANOMALY_FRACTION, random_state=42).fit(features)
+    predictions = model.predict(features)
+    anomaly_scores = -model.score_samples(features)
 
-    flagged = defaultdict(list)
-    for e, flag, score in zip(events, flags, scores, strict=True):
-        if flag == -1:
-            flagged[e.user].append((e, score))
+    suspicious_by_user = defaultdict(list)
+    for event, prediction, score in zip(events, predictions, anomaly_scores, strict=True):
+        if prediction == OUTLIER:
+            suspicious_by_user[event.user].append((event, score))
 
     alerts = []
-    for user, rows in flagged.items():
-        rows.sort(key=lambda row: row[0].timestamp)
-        group = [rows[0]]
-        for row in [*rows[1:], None]:  # None fecha o último grupo
-            if row and row[0].timestamp - group[-1][0].timestamp <= GROUP_GAP:
-                group.append(row)
-                continue
-            first = group[0][0]
-            actions = ", ".join(sorted({e.action for e, _ in group}))
-            alerts.append(
-                Alert(
-                    "iforest",
-                    "medium",
-                    user,
-                    first.timestamp,
-                    f"{len(group)} evento(s) atípico(s) de {user}: {actions}",
-                    score=round(max(s for _, s in group), 3),
-                    rule="atipico",
-                )
-            )
-            group = [row] if row else []
-    return sorted(alerts, key=lambda a: (a.timestamp, a.user))
+    for user, suspicious in suspicious_by_user.items():
+        groups = consecutive_groups(
+            suspicious, MAX_PAUSE_BETWEEN_EVENTS, lambda row: row[0].timestamp
+        )
+        alerts.extend(_alert(user, group) for group in groups)
+    return sorted(alerts, key=lambda alert: (alert.timestamp, alert.user))
+
+
+def _alert(user: str, group: list[tuple[LogEvent, float]]) -> Alert:
+    first_event = group[0][0]
+    actions = ", ".join(sorted({event.action for event, _ in group}))
+    return Alert(
+        "iforest",
+        "medium",
+        user,
+        first_event.timestamp,
+        f"{len(group)} evento(s) atípico(s) de {user}: {actions}",
+        score=round(max(score for _, score in group), 3),
+        rule="atipico",
+    )

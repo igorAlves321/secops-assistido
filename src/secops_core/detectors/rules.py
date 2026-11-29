@@ -4,10 +4,9 @@ from collections.abc import Callable
 from datetime import timedelta
 
 from secops_core.alert import Alert
+from secops_core.grouping import consecutive_groups
 from secops_core.parser import LogEvent
 
-# Ações da API da AWS que mexem na própria segurança da conta, por tipo de risco.
-# Cada tipo vira uma regra, com o seu texto de explicação.
 SENSITIVE_RULES = {
     "adulteracao_log": ("StopLogging", "DeleteTrail", "UpdateTrail", "PutEventSelectors"),
     "escalada_privilegio": (
@@ -26,10 +25,10 @@ SENSITIVE_RULES = {
         "DeletePublicAccessBlock",
     ),
 }
-RULE_OF_ACTION = {a: rule for rule, actions in SENSITIVE_RULES.items() for a in actions}
+RULE_OF_ACTION = {action: rule for rule, actions in SENSITIVE_RULES.items() for action in actions}
 ROOT_USER = "root"
-FAILED_LOGIN_LIMIT = 5  # falhas seguidas que viram alerta
-FAILED_LOGIN_GAP = timedelta(minutes=5)  # pausa maior que isso encerra a sequência
+MIN_FAILED_LOGINS_IN_SEQUENCE = 5
+MAX_PAUSE_BETWEEN_FAILURES = timedelta(minutes=5)
 
 
 def _sensitive_actions(events: list[LogEvent]) -> list[Alert]:
@@ -48,7 +47,6 @@ def _sensitive_actions(events: list[LogEvent]) -> list[Alert]:
 
 
 def _root_activity(events: list[LogEvent]) -> list[Alert]:
-    """Qualquer uso do root é alerta: a conta root não deveria fazer o trabalho do dia a dia."""
     return [
         Alert(
             "rules",
@@ -64,33 +62,31 @@ def _root_activity(events: list[LogEvent]) -> list[Alert]:
 
 
 def _failed_logins(events: list[LogEvent]) -> list[Alert]:
-    failures = defaultdict(list)
-    for e in sorted(events, key=lambda e: e.timestamp):
+    failures_by_user = defaultdict(list)
+    for e in events:
         if e.action == "ConsoleLogin" and not e.success:
-            failures[e.user].append(e)
+            failures_by_user[e.user].append(e)
 
     alerts = []
-    for user, user_failures in failures.items():
-        run = [user_failures[0]]
-        for e in [*user_failures[1:], None]:  # None fecha a última sequência
-            if e and e.timestamp - run[-1].timestamp <= FAILED_LOGIN_GAP:
-                run.append(e)
-                continue
-            if len(run) >= FAILED_LOGIN_LIMIT:
-                ips = ", ".join(sorted({r.source_ip for r in run}))
-                alerts.append(
-                    Alert(
-                        "rules",
-                        "high",
-                        user,
-                        run[0].timestamp,
-                        f"{len(run)} logins falhos seguidos de {user} (IP {ips})",
-                        score=float(len(run)),
-                        rule="login_falho",
-                    )
-                )
-            run = [e] if e else []
+    for user, failures in failures_by_user.items():
+        sequences = consecutive_groups(failures, MAX_PAUSE_BETWEEN_FAILURES, lambda e: e.timestamp)
+        for sequence in sequences:
+            if len(sequence) >= MIN_FAILED_LOGINS_IN_SEQUENCE:
+                alerts.append(_failed_login_alert(user, sequence))
     return alerts
+
+
+def _failed_login_alert(user: str, sequence: list[LogEvent]) -> Alert:
+    ips = ", ".join(sorted({e.source_ip for e in sequence}))
+    return Alert(
+        "rules",
+        "high",
+        user,
+        sequence[0].timestamp,
+        f"{len(sequence)} logins falhos seguidos de {user} (IP {ips})",
+        score=float(len(sequence)),
+        rule="login_falho",
+    )
 
 
 def _external_ips(events: list[LogEvent]) -> list[Alert]:
@@ -108,8 +104,6 @@ def _external_ips(events: list[LogEvent]) -> list[Alert]:
     ]
 
 
-# Cada regra recebe os eventos e devolve os seus alertas. Regra nova: escreva a função e
-# acrescente aqui; detect() não muda.
 RULES: list[Callable[[list[LogEvent]], list[Alert]]] = [
     _sensitive_actions,
     _root_activity,
@@ -119,6 +113,5 @@ RULES: list[Callable[[list[LogEvent]], list[Alert]]] = [
 
 
 def detect(events: list[LogEvent]) -> list[Alert]:
-    """Regras determinísticas de CloudTrail. Devolve os alertas em ordem de horário."""
     alerts = [alert for rule in RULES for alert in rule(events)]
-    return sorted(alerts, key=lambda a: (a.timestamp, a.user))
+    return sorted(alerts, key=lambda alert: (alert.timestamp, alert.user))
