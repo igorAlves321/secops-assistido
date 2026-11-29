@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from datetime import datetime
 
+SEVERITY_LABELS = {"high": "alta", "medium": "média", "low": "baixa"}  # como aparece na tela
+
 
 @dataclass(frozen=True)
 class Alert:

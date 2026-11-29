@@ -9,11 +9,11 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from secops_core import charts
+from secops_core.alert import SEVERITY_LABELS
 
 API_URL = os.environ.get("SECOPS_API_URL", "http://localhost:8080")
 SEVERITIES = ["high", "medium", "low"]
 DETECTORS = ["rules", "iforest", "zscore"]
-SEVERITY_PT = {"high": "alta", "medium": "média", "low": "baixa"}
 MAX_TABLE_ROWS = 200  # a tabela é HTML de verdade (boa para leitor de tela), então fica limitada
 
 
@@ -109,7 +109,7 @@ with overview:
             charts.bars_html(
                 "Alertas por gravidade",
                 "Gravidade",
-                {SEVERITY_PT[k]: v for k, v in metrics["alerts_by_severity"].items()},
+                {SEVERITY_LABELS[k]: v for k, v in metrics["alerts_by_severity"].items()},
             )
         )
     with middle:
@@ -141,7 +141,7 @@ with investigation:
         severity = [
             s
             for s in SEVERITIES
-            if st.checkbox(f"Gravidade {SEVERITY_PT[s]}", True, key=f"sev-{s}")
+            if st.checkbox(f"Gravidade {SEVERITY_LABELS[s]}", True, key=f"sev-{s}")
         ]
     with middle:
         detector = [d for d in DETECTORS if st.checkbox(f"Detector {d}", True, key=f"det-{d}")]
@@ -159,7 +159,7 @@ with investigation:
             [
                 row.id,
                 when(pd.Series([row.timestamp])).iloc[0],
-                SEVERITY_PT[row.severity],
+                SEVERITY_LABELS[row.severity],
                 row.user,
                 row.detector,
                 row.description,
@@ -181,7 +181,7 @@ with investigation:
 
         rows = shown.set_index("id")
         labels = (
-            rows["severity"].map(SEVERITY_PT)
+            rows["severity"].map(SEVERITY_LABELS)
             + " · "
             + rows["user"]
             + " · "

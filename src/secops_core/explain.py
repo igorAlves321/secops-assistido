@@ -2,7 +2,7 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, TemplateNotFound
 
-from secops_core.alert import Alert
+from secops_core.alert import SEVERITY_LABELS, Alert
 
 _env = Environment(
     loader=FileSystemLoader(Path(__file__).parent / "templates"),
@@ -10,7 +10,6 @@ _env = Environment(
     trim_blocks=True,
     keep_trailing_newline=False,
 )
-SEVERITY = {"high": "alta", "medium": "média", "low": "baixa"}
 
 
 def explain(alert: Alert) -> str:
@@ -21,6 +20,6 @@ def explain(alert: Alert) -> str:
         template = _env.get_template("padrao.j2")
     return template.render(
         alert=alert,
-        severity=SEVERITY.get(alert.severity, alert.severity),
+        severity=SEVERITY_LABELS.get(alert.severity, alert.severity),
         quando=alert.timestamp.strftime("%d/%m/%Y %H:%M UTC"),
     ).strip()
