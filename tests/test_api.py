@@ -3,7 +3,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from secops_core import generator, llm
+from secops_core import db, generator, llm
 from secops_core.api import app
 
 
@@ -147,6 +147,16 @@ def test_explanation_defaults_to_template(loaded):
 
     assert body["ai"] is False
     assert "O que fazer:" in body["explanation"]
+
+
+def test_explanation_shows_saved_ai_summary(loaded):
+    first = loaded.get("/alerts", params={"severity": "high"}).json()[0]
+    conn = db.connect()
+    db.set_explanation(conn, first["id"], f"{first['explanation']}\n\n{llm.MARKER}\nresumo")
+
+    body = loaded.get(f"/alerts/{first['id']}/explanation").json()
+
+    assert body["ai"] is True and body["explanation"].endswith("resumo")
 
 
 def test_explanation_ai_falls_back_when_ollama_is_off(loaded):

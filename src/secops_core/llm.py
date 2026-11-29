@@ -83,20 +83,24 @@ def context_window(alert: Alert) -> tuple[datetime, datetime]:
 
 
 def enhance(
-    conn: sqlite3.Connection, alert_id: int, ask: Callable[[str], str | None] | None = None
+    conn: sqlite3.Connection,
+    alert_id: int,
+    ask: Callable[[str], str | None] | None = None,
+    refresh: bool = False,
 ) -> str | None:
     """Explicação do alerta: template e, se o modelo responder, a análise dele. A versão
     com análise é guardada no banco; se o modelo falhar, devolve só o template e tenta
-    de novo no próximo pedido. None se o alerta não existe."""
+    de novo no próximo pedido. `refresh` ignora a análise guardada e pergunta de novo (se
+    falhar, a antiga continua no banco). None se o alerta não existe."""
     alert = db.get_alert(conn, alert_id)
     if alert is None:
         return None
-    if alert.explanation and MARKER in alert.explanation:
+    if alert.explanation and MARKER in alert.explanation and not refresh:
         return alert.explanation
 
     context = db.get_logs(conn, alert.user, *context_window(alert), limit=500)
     answer = (ask or ask_ollama)(build_prompt(alert, context))
-    base = alert.explanation or explain(alert)
+    base = (alert.explanation or explain(alert)).split(f"\n\n{MARKER}")[0]
     if answer is None:
         return base
     text = f"{base}\n\n{MARKER}\n{answer}"

@@ -194,10 +194,14 @@ with investigation:
         )
         st.header(f"Explicação do alerta nº {alert_id}", anchor=False)
         result = call(f"/alerts/{alert_id}/explanation")
-        if st.button("Pedir resumo da IA (pode levar até 2 min)", key="ai"):
+        again = result["ai"]  # já há um resumo guardado: o botão pede outro
+        label = "Gerar de novo o resumo da IA" if again else "Pedir resumo da IA"
+        if st.button(f"{label} (pode levar até 2 min)", key="ai"):
             with st.spinner("O modelo local está lendo os logs em volta do alerta..."):
                 try:
-                    result = call(f"/alerts/{alert_id}/explanation", timeout=180, ai=True)
+                    result = call(
+                        f"/alerts/{alert_id}/explanation", timeout=180, ai=True, refresh=again
+                    )
                 except OSError:
                     st.error("A API não respondeu a tempo")
             if not result["ai"]:

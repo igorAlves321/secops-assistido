@@ -52,9 +52,11 @@ class FakeApi:
         logs=LOGS,
         run_summary=None,
         alert_logs=LOGS,
+        cached=False,
     ):
         self.metrics, self.down, self.ai, self.run_error = metrics, down, ai, run_error
         self.alerts, self.logs, self.alert_logs = alerts, logs, alert_logs
+        self.cached = cached  # já há resumo da IA guardado no banco
         self.run_summary = run_summary or {"logs": 9, "alertas_brutos": 3, "alertas": 2}
         self.fail = fail or {}  # prefixo do caminho -> exceção que a chamada levanta
         self.requests = []
@@ -91,7 +93,8 @@ class FakeApi:
         else:  # /alerts/{id}/explanation
             alert_id = int(route.split("/")[2])
             text = f"Explicação do alerta {alert_id}"
-            body = {"id": alert_id, "explanation": text, "ai": False}
+            cached = self.cached
+            body = {"id": alert_id, "explanation": text + (" + IA" if cached else ""), "ai": cached}
             if "ai=True" in path:
                 body = {
                     "id": alert_id,
@@ -308,3 +311,22 @@ def test_expander_says_when_there_are_no_logs(app):
     at, _ = app(alert_logs=[])
 
     assert at.expander[0].info[0].value == "Nenhum log desse usuário no período."
+
+
+def test_ai_button_asks_for_a_new_summary_when_one_is_saved(app):
+    at, api = app(ai=True, cached=True)
+
+    assert explanation(at).endswith("+ IA")
+    assert at.button(key="ai").label.startswith("Gerar de novo o resumo da IA")
+    at.button(key="ai").click().run()
+
+    assert any("ai=True" in path and "refresh=True" in path for _, path in api.requests)
+
+
+def test_ai_button_does_not_refresh_without_a_saved_summary(app):
+    at, api = app(ai=True)
+
+    assert at.button(key="ai").label.startswith("Pedir resumo da IA")
+    at.button(key="ai").click().run()
+
+    assert not any("refresh" in path for _, path in api.requests)

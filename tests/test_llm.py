@@ -179,6 +179,27 @@ def test_enhance_falls_back_to_template_and_retries_later():
     assert llm.MARKER in llm.enhance(conn, alert.id, ask=lambda p: "agora foi")
 
 
+def test_enhance_refresh_asks_again_and_replaces_the_summary():
+    conn, alert = make_db()
+    llm.enhance(conn, alert.id, ask=lambda p: "primeira")
+
+    text = llm.enhance(conn, alert.id, ask=lambda p: "segunda", refresh=True)
+
+    assert text.endswith(f"{llm.MARKER}\nsegunda") and "primeira" not in text
+    assert text.count(llm.MARKER) == 1
+    assert db.get_alert(conn, alert.id).explanation == text
+
+
+def test_enhance_refresh_failure_keeps_the_old_summary():
+    conn, alert = make_db()
+    old = llm.enhance(conn, alert.id, ask=lambda p: "primeira")
+
+    text = llm.enhance(conn, alert.id, ask=lambda p: None, refresh=True)
+
+    assert llm.MARKER not in text and "Por que importa:" in text
+    assert db.get_alert(conn, alert.id).explanation == old
+
+
 def test_enhance_unknown_alert():
     assert llm.enhance(db.connect(":memory:"), 999, ask=lambda p: "x") is None
 

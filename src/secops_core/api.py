@@ -75,13 +75,14 @@ def alert(alert_id: int, conn: Conn) -> Alert:
 
 
 @app.get("/alerts/{alert_id}/explanation")
-def explanation(alert_id: int, conn: Conn, ai: bool = False) -> dict:
-    """Explicação do alerta. O template responde na hora; `ai=true` pede também o resumo do
-    modelo local, que leva de 20 a 90 s e cai no template se o Ollama não responder."""
+def explanation(alert_id: int, conn: Conn, ai: bool = False, refresh: bool = False) -> dict:
+    """Explicação do alerta. O template responde na hora (com o resumo do modelo, se já houver
+    um guardado); `ai=true` pede o resumo do modelo local, que leva de 20 a 90 s e cai no
+    template se o Ollama não responder; `refresh=true` pede um resumo novo. `ai` na resposta
+    diz se o texto traz o resumo do modelo."""
     found = _alert_or_404(conn, alert_id)
-    if not ai:
-        return {"id": alert_id, "explanation": found.explanation or explain(found), "ai": False}
-    text = llm.enhance(conn, alert_id)
+    text = llm.enhance(conn, alert_id, refresh=refresh) if ai else found.explanation
+    text = text or explain(found)
     return {"id": alert_id, "explanation": text, "ai": llm.MARKER in text}
 
 
