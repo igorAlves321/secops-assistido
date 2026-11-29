@@ -23,8 +23,8 @@ def _end(alert: Alert):
 
 
 def merge(alerts: list[Alert]) -> list[Alert]:
-    """Junta alertas do mesmo usuário cujas janelas se sobrepõem. Fica o mais grave,
-    com a lista de quem mais o confirmou na descrição."""
+    """Junta alertas do mesmo usuário cujas janelas se sobrepõem. Fica o mais grave, com a
+    lista de quem mais o confirmou na descrição; regras diferentes nunca se apagam."""
     by_user = defaultdict(list)
     for alert in alerts:
         by_user[alert.user].append(alert)
@@ -38,17 +38,28 @@ def merge(alerts: list[Alert]) -> list[Alert]:
                 cluster.append(alert)
                 end = max(end, _end(alert))
                 continue
-            merged.append(_pick(cluster))
+            merged.extend(_pick(cluster))
             cluster, end = ([alert], _end(alert)) if alert else ([], None)
     return sorted(merged, key=lambda a: (a.timestamp, a.user))
 
 
-def _pick(cluster: list[Alert]) -> Alert:
-    best = max(cluster, key=lambda a: (SEVERITY[a.severity], TRUST[a.detector]))
-    others = sorted({a.detector for a in cluster if a is not best} - {best.detector})
+def _pick(cluster: list[Alert]) -> list[Alert]:
+    """O mais grave do grupo e, além dele, o mais grave de cada outra regra violada."""
+    best, *rest = sorted(
+        cluster, key=lambda a: (SEVERITY[a.severity], TRUST[a.detector]), reverse=True
+    )
+    kept, dropped = [best], []
+    seen = {best.rule} if best.detector == "rules" else set()
+    for alert in rest:
+        if alert.detector == "rules" and alert.rule not in seen:
+            kept.append(alert)
+            seen.add(alert.rule)
+        else:
+            dropped.append(alert)
+    others = sorted({a.detector for a in dropped} - {best.detector})
     if others:
-        best = replace(best, description=f"{best.description} (também: {', '.join(others)})")
-    return best
+        kept[0] = replace(best, description=f"{best.description} (também: {', '.join(others)})")
+    return kept
 
 
 def run(conn: sqlite3.Connection, events: list[LogEvent]) -> dict[str, int]:

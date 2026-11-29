@@ -4,14 +4,15 @@ import pytest
 
 from secops_core import db, pipeline
 from secops_core.alert import Alert
+from secops_core.detectors import rules
 from secops_core.generator import generate, main
 from secops_core.parser import load_jsonl, parse_event
 
 T0 = datetime(2026, 1, 5, 10, 0, tzinfo=UTC)
 
 
-def alert(detector, severity="medium", user="alice", minutes=0, description="x"):
-    return Alert(detector, severity, user, T0 + timedelta(minutes=minutes), description)
+def alert(detector, severity="medium", user="alice", minutes=0, description="x", rule=None):
+    return Alert(detector, severity, user, T0 + timedelta(minutes=minutes), description, rule=rule)
 
 
 def test_overlapping_alerts_of_same_user_become_one():
@@ -51,6 +52,53 @@ def test_zscore_covers_its_whole_hour():
 
 def test_merge_of_nothing():
     assert pipeline.merge([]) == []
+
+
+def test_different_rules_in_the_same_window_are_all_kept():
+    result = pipeline.merge(
+        [
+            alert("rules", "high", rule="adulteracao_log"),
+            alert("rules", "high", minutes=2, rule="escalada_privilegio"),
+            alert("zscore", "high", minutes=-10),
+        ]
+    )
+
+    assert sorted(a.rule for a in result) == ["adulteracao_log", "escalada_privilegio"]
+    assert "zscore" in result[0].description
+
+
+def test_same_rule_in_the_same_window_becomes_one():
+    result = pipeline.merge(
+        [
+            alert("rules", "high", rule="adulteracao_log"),
+            alert("rules", minutes=1, rule="adulteracao_log"),
+        ]
+    )
+
+    assert len(result) == 1
+
+
+def test_root_doing_sensitive_action_keeps_both_rules():
+    sensitive = parse_event(
+        {"timestamp": T0.isoformat(), "user": "root", "source_ip": "10.0.1.11",
+         "action": "StopLogging", "success": True}
+    )  # fmt: skip
+
+    result = pipeline.merge(rules.detect([sensitive]))
+
+    assert sorted(a.rule for a in result) == ["adulteracao_log", "atividade_root"]
+
+
+def test_no_rule_is_lost_when_zscore_bridges_the_hour():
+    events = [parse_event(raw) for raw in generate(1000, seed=35)]  # caso do relatório de QA
+    raw = [a for detector in pipeline.DETECTORS for a in detector.detect(events)]
+
+    merged = pipeline.merge(raw)
+
+    def violated(alerts):
+        return {(a.user, a.rule) for a in alerts if a.detector == "rules"}
+
+    assert violated(merged) == violated(raw)
 
 
 @pytest.fixture
