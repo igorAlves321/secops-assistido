@@ -16,6 +16,7 @@ SEVERITY = {"low": 0, "medium": 1, "high": 2}
 TRUST = {"rules": 2, "iforest": 1, "zscore": 0}  # desempate: regra explícita vale mais
 WINDOW = timedelta(minutes=5)
 SPAN = {"zscore": timedelta(hours=1)}  # o alerta do Z-Score cobre a hora inteira
+MAX_WARNINGS = 5  # linhas inválidas citadas no resumo; o total vai em linhas_ignoradas
 
 
 def alert_end(alert: Alert) -> datetime:
@@ -80,10 +81,16 @@ def run(conn: sqlite3.Connection, events: list[LogEvent]) -> dict[str, int]:
     }
 
 
+def skipped_summary(skipped: list[str]) -> dict:
+    return {"linhas_ignoradas": len(skipped), "avisos": skipped[:MAX_WARNINGS]}
+
+
 def main() -> None:
     path = Path(os.environ.get("SECOPS_DATA_DIR", "data")) / "logs_simulados.jsonl"
     conn = db.connect()
-    print(run(conn, load_jsonl(path)))
+    skipped = []
+    events = load_jsonl(path, skipped)
+    print({**run(conn, events), **skipped_summary(skipped)})
 
 
 if __name__ == "__main__":

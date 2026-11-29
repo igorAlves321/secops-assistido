@@ -50,9 +50,11 @@ class FakeApi:
         alerts=ALERTS,
         fail=None,
         logs=LOGS,
+        run_summary=None,
     ):
         self.metrics, self.down, self.ai, self.run_error = metrics, down, ai, run_error
         self.alerts, self.logs = alerts, logs
+        self.run_summary = run_summary or {"logs": 9, "alertas_brutos": 3, "alertas": 2}
         self.fail = fail or {}  # prefixo do caminho -> exceção que a chamada levanta
         self.requests = []
 
@@ -82,7 +84,7 @@ class FakeApi:
                 io.BytesIO(json.dumps({"detail": self.run_error}).encode()),
             )
         elif route == "/run":
-            body = {"logs": 9, "alertas_brutos": 3, "alertas": 2}
+            body = self.run_summary
         else:  # /alerts/{id}/explanation
             alert_id = int(route.split("/")[2])
             text = f"Explicação do alerta {alert_id}"
@@ -274,3 +276,15 @@ def test_timestamps_with_and_without_microseconds(app):
 
     assert not at.exception
     assert "Nº 1 · alta · diego · 07/01/2026 17:00" in at.selectbox[1].options
+
+
+def test_run_button_warns_about_skipped_lines(app):
+    summary = {"logs": 9, "alertas_brutos": 3, "alertas": 2, "linhas_ignoradas": 2,
+               "avisos": ["linha 4: campo ausente: 'user'"]}  # fmt: skip
+    at, _ = app(run_summary=summary)
+
+    at.sidebar.button(key="run").click().run()
+
+    assert at.sidebar.success[0].value == "2 alertas em 9 logs"
+    assert "2 linhas inválidas" in at.sidebar.warning[0].value
+    assert "linha 4" in at.sidebar.warning[0].value

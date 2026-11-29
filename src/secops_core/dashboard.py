@@ -60,6 +60,11 @@ with st.sidebar:
         try:
             summary = call("/run", "POST", timeout=180)
             st.success(f"{summary['alertas']} alertas em {summary['logs']} logs")
+            if summary.get("linhas_ignoradas"):
+                st.warning(
+                    f"{summary['linhas_ignoradas']} linhas inválidas foram ignoradas. "
+                    f"Primeira: {summary['avisos'][0]}"
+                )
         except HTTPError as exc:
             st.error(api_error(exc))
         except OSError:

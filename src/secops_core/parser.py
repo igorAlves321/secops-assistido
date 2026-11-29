@@ -1,8 +1,11 @@
 import ipaddress
 import json
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 
 class LogParseError(ValueError):
@@ -45,18 +48,25 @@ def parse_event(raw: dict) -> LogEvent:
     return LogEvent(when, user, ip, action, fields["success"], fields["is_anomaly"])
 
 
-def parse_lines(lines) -> list[LogEvent]:
-    events = []
+def parse_lines(lines, skipped: list[str] | None = None) -> list[LogEvent]:
+    """Linha inválida é pulada com um aviso (no log e em `skipped`), sem derrubar as outras.
+    Só é erro se nenhuma linha prestar: aí o arquivo inteiro está errado."""
+    events, bad = [], []
     for number, line in enumerate(lines, start=1):
         if not line.strip():
             continue
         try:
             events.append(parse_event(json.loads(line)))
         except (json.JSONDecodeError, LogParseError) as exc:
-            raise LogParseError(f"linha {number}: {exc}") from exc
+            bad.append(f"linha {number}: {exc}")
+            log.warning("ignorada a %s", bad[-1])
+    if bad and not events:
+        raise LogParseError(f"nenhuma linha válida; {bad[0]}")
+    if skipped is not None:
+        skipped.extend(bad)
     return events
 
 
-def load_jsonl(path: str | Path) -> list[LogEvent]:
+def load_jsonl(path: str | Path, skipped: list[str] | None = None) -> list[LogEvent]:
     with Path(path).open(encoding="utf-8") as file:
-        return parse_lines(file)
+        return parse_lines(file, skipped)

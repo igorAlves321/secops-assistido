@@ -91,13 +91,15 @@ def metrics(conn: Conn) -> dict:
 
 
 @app.post("/run")
-def run(conn: Conn) -> dict[str, int]:
-    """Lê data/logs_simulados.jsonl, roda os detectores e substitui os alertas."""
+def run(conn: Conn) -> dict:
+    """Lê data/logs_simulados.jsonl, roda os detectores e substitui os alertas. Linhas
+    inválidas são puladas e contadas em `linhas_ignoradas`, com as primeiras em `avisos`."""
     path = Path(os.environ.get("SECOPS_DATA_DIR", "data")) / "logs_simulados.jsonl"
     if not path.exists():
         raise HTTPException(404, f"{path} não existe; rode `make generate`")
+    skipped = []
     try:
-        events = load_jsonl(path)
+        events = load_jsonl(path, skipped)
     except LogParseError as exc:
         raise HTTPException(422, str(exc)) from exc
-    return pipeline.run(conn, events)
+    return {**pipeline.run(conn, events), **pipeline.skipped_summary(skipped)}

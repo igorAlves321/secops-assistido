@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -46,6 +48,19 @@ def test_run_with_corrupt_file_is_422(client, tmp_path):
 
     assert response.status_code == 422
     assert "linha 1" in response.json()["detail"]
+
+
+def test_run_skips_invalid_lines_and_reports_them(client, tmp_path):
+    valid = {"timestamp": "2026-01-05T09:00:00+00:00", "user": "alice",
+             "source_ip": "10.0.1.11", "action": "GetObject", "success": True}  # fmt: skip
+    lines = [json.dumps(valid), "{ruim", json.dumps({**valid, "user": None})]
+    (tmp_path / "logs_simulados.jsonl").write_text("\n".join(lines) + "\n")
+
+    summary = client.post("/run").json()
+
+    assert summary["logs"] == 1
+    assert summary["linhas_ignoradas"] == 2
+    assert summary["avisos"][0].startswith("linha 2")
 
 
 def test_run_fills_logs_alerts_and_metrics(loaded):

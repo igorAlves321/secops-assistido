@@ -1,3 +1,4 @@
+import json
 from datetime import UTC
 
 import pytest
@@ -64,9 +65,20 @@ def test_parse_event_rejects_missing_field():
         parse_event({k: v for k, v in VALID.items() if k != "action"})
 
 
-def test_parse_lines_reports_line_number():
-    with pytest.raises(LogParseError, match="linha 1"):
+def test_parse_lines_fails_when_no_line_is_valid():
+    with pytest.raises(LogParseError, match="nenhuma linha válida; linha 1"):
         parse_lines(["{ruim\n"])
+
+
+def test_parse_lines_skips_invalid_lines_with_a_warning(caplog):
+    good = json.dumps(VALID) + "\n"
+    skipped = []
+
+    events = parse_lines([good, "{ruim\n", good, json.dumps({**VALID, "user": None})], skipped)
+
+    assert len(events) == 2
+    assert [s.split(":")[0] for s in skipped] == ["linha 2", "linha 4"]
+    assert "linha 2" in caplog.text and caplog.records[0].levelname == "WARNING"
 
 
 def test_parse_lines_skips_blank_lines():

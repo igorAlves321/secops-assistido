@@ -30,7 +30,7 @@ gerador ──> logs_simulados.jsonl ──> parser ──> detectores ──> p
                                               explicação: templates Jinja2 + Ollama (opcional)
 ```
 
-1. **Parser** (`parser.py`): valida e normaliza cada evento (`LogEvent`); linha inválida dá erro com o número dela.
+1. **Parser** (`parser.py`): valida e normaliza cada evento (`LogEvent`); linha inválida é pulada com um aviso que diz o número dela.
 2. **Detectores** (`detectors/`): regras (adulteração do log, escalada de privilégio, S3 público, uso do root, 5+ logins falhos seguidos, sucesso de IP externo),
    Z-Score do volume por usuário e hora, e Isolation Forest sobre o comportamento de cada evento.
 3. **Pipeline** (`pipeline.py`): roda os três, junta alertas do mesmo usuário com janelas que se
@@ -45,7 +45,7 @@ Documentação interativa em `/docs`.
 
 | Endpoint | O que faz |
 |---|---|
-| `POST /run` | lê `data/logs_simulados.jsonl`, roda os detectores e substitui os alertas |
+| `POST /run` | lê `data/logs_simulados.jsonl`, roda os detectores e substitui logs e alertas; linhas inválidas são puladas e contadas em `linhas_ignoradas` |
 | `GET /alerts`, `GET /alerts/{id}` | alertas, com filtros `severity`, `detector`, `user`, `rule`, `limit` e `offset` |
 | `GET /alerts/{id}/explanation` | explicação por template; `?ai=true` pede também o resumo do Ollama (20 a 90 s) |
 | `GET /logs` | logs, com filtros `user`, `action`, `start`, `end`, `limit` e `offset` |
