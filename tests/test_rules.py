@@ -104,6 +104,6 @@ def test_catches_every_generated_anomaly():
 
     alerts = detect(events)
 
-    assert len(alerts) == 4  # 1 rajada de logins + 3 ações sensíveis
+    assert len(alerts) == 7  # rajada de logins, 4 ações sensíveis, root e IP externo
     assert sum(a.score == 20 for a in alerts) == 1
-    assert sum(e.is_anomaly for e in events) == 23
+    assert sum(e.is_anomaly for e in events) == 26

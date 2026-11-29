@@ -1,7 +1,7 @@
 """Ponta a ponta: gerador -> JSONL -> parser -> detectores -> SQLite -> API.
 
 ATENÇÃO: os dados são sintéticos e o gerador planta justamente os padrões que as regras conhecem
-(rajada de logins falhos e ações sensíveis). Estes números provam que o pipeline funciona de
+(rajada de logins falhos, ações sensíveis, root e IP externo). Estes números provam que o pipeline funciona de
 ponta a ponta, não que ele detecta ataques reais.
 """
 
@@ -48,6 +48,8 @@ def test_full_flow_through_the_api(tmp_path, monkeypatch):
     explanation = client.get(f"/alerts/{high[0]['id']}/explanation").json()
 
     assert summary["logs"] > 500 and summary["alertas"] >= 4
-    assert {a["rule"] for a in high} == {"adulteracao_log", "escalada_privilegio", "login_falho"}
+    assert {a["rule"] for a in high} == {
+        "adulteracao_log", "escalada_privilegio", "s3_publico", "atividade_root", "login_falho",
+    }  # fmt: skip
     assert explanation["ai"] is False and "O que fazer:" in explanation["explanation"]
     assert client.get("/metrics").json()["alerts_by_severity"]["high"] == len(high)

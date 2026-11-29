@@ -53,7 +53,7 @@ def test_run_fills_logs_alerts_and_metrics(loaded):
 
     assert metrics["logs"] == len(loaded.get("/logs", params={"limit": 5000}).json()) > 300
     assert metrics["alerts"] == len(loaded.get("/alerts").json()) > 0
-    assert metrics["alerts_by_severity"]["high"] == 4
+    assert metrics["alerts_by_severity"]["high"] == 6
     assert sum(metrics["alerts_by_user"].values()) == metrics["alerts"]
 
 

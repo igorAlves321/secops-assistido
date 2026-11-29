@@ -1,6 +1,8 @@
 import json
 
+from secops_core.detectors import rules
 from secops_core.generator import generate, main
+from secops_core.parser import parse_event
 
 
 def test_generate_is_reproducible():
@@ -25,3 +27,12 @@ def test_main_writes_jsonl(tmp_path, monkeypatch):
     assert {"timestamp", "user", "source_ip", "action", "success", "is_anomaly"} == set(
         json.loads(lines[0])
     )
+
+
+def test_generate_plants_a_scenario_for_every_rule():
+    events = [parse_event(raw) for raw in generate(1000, seed=42)]
+
+    assert {a.rule for a in rules.detect(events)} == {
+        "adulteracao_log", "escalada_privilegio", "s3_publico",
+        "atividade_root", "login_falho", "ip_externo",
+    }  # fmt: skip
