@@ -1,19 +1,10 @@
-"""Gráficos do painel como HTML/SVG acessível.
-
-Os gráficos do Streamlit (Vega) trazem texto de eixo com pouco contraste, centenas de nós soltos
-para o leitor de tela e uma barra de ferramentas sem foco visível. Aqui o markup é nosso: o dado
-sempre está em texto (tabela) e o desenho é um complemento visual.
-
-O `st.html` do Streamlit remove tags <svg>, por isso o gráfico de linha vai como <img>.
-"""
-
 import base64
 from datetime import datetime
 from html import escape
 
-INK = "#111111"  # texto: 18,9:1 sobre branco
-MUTED = "#4d4d4d"  # eixos: 8,5:1 sobre branco
-BLUE = "#0b4f9e"  # barras e linha: 8,0:1 sobre branco
+INK = "#111111"
+MUTED = "#4d4d4d"
+BLUE = "#0b4f9e"
 GRID = "#d0d0d0"
 
 CSS = f"""
@@ -40,7 +31,6 @@ main:focus-visible {{ outline: 3px solid {BLUE}; outline-offset: -3px; }}
 
 
 def bars_html(caption: str, label: str, rows: dict[str, int], value_label: str = "Alertas") -> str:
-    """Tabela com uma barra ao lado de cada valor. A barra é só reforço visual (aria-hidden)."""
     top = max(rows.values(), default=0) or 1
     body = "".join(
         f'<tr><th scope="row">{escape(str(name))}</th><td class="valor">{value}</td>'
@@ -54,16 +44,14 @@ def bars_html(caption: str, label: str, rows: dict[str, int], value_label: str =
     )
 
 
-def _nice_top(value: int) -> int:
-    """Topo do eixo Y: próximo múltiplo de 5 (mínimo 5), para ticks redondos."""
+def _round_up_to_multiple_of_5(value: int) -> int:
     return max(5, -(-value // 5) * 5)
 
 
 def timeseries_svg(points: list[tuple[datetime, int]]) -> str:
-    """Linha do tempo como SVG autônomo (vira o conteúdo de um <img>)."""
     width, height, left, bottom, top_pad = 800, 260, 48, 28, 10
     plot_w, plot_h = width - left - 8, height - bottom - top_pad
-    top = _nice_top(max((v for _, v in points), default=0))
+    top = _round_up_to_multiple_of_5(max((v for _, v in points), default=0))
     step = plot_w / max(len(points) - 1, 1)
 
     def y(value: float) -> float:
@@ -89,9 +77,6 @@ def timeseries_svg(points: list[tuple[datetime, int]]) -> str:
 
 
 def timeseries_html(points: list[tuple[datetime, int]], description: str, y_label: str) -> str:
-    """Figura com a linha do tempo. O `st.html` do Streamlit remove tags <svg>, então o desenho
-    vai como <img> (data URI) e o `alt` leva a descrição em texto: o leitor de tela lê uma frase
-    em vez de percorrer centenas de pontos, e os valores exatos ficam na tabela por dia."""
     data = base64.b64encode(timeseries_svg(points).encode()).decode()
     return (
         f'<figure class="grafico"><img alt="{escape(description, quote=True)}" '
@@ -101,9 +86,6 @@ def timeseries_html(points: list[tuple[datetime, int]], description: str, y_labe
 
 
 def table_html(caption: str, headers: list[str], rows: list[list], uid: str) -> str:
-    """Tabela de dados. A primeira coluna é o cabeçalho da linha. Em telas estreitas ela rola na
-    horizontal (permitido para tabelas, WCAG 1.4.10), e a região é focável por teclado, com nome,
-    para quem não usa mouse conseguir rolar (WCAG 2.1.1)."""
     head = "".join(f'<th scope="col">{escape(str(h))}</th>' for h in headers)
     body = "".join(
         f'<tr><th scope="row">{escape(str(row[0]))}</th>'

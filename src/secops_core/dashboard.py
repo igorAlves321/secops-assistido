@@ -1,5 +1,3 @@
-"""Dashboard Streamlit. Cada função desenha uma parte da tela; `main` monta a página."""
-
 from urllib.error import HTTPError
 
 import pandas as pd
@@ -12,25 +10,22 @@ from secops_core.api_client import call, error_detail
 
 SEVERITIES = ["high", "medium", "low"]
 DETECTORS = ["rules", "iforest", "zscore"]
-MAX_TABLE_ROWS = 200  # a tabela é HTML de verdade (boa para leitor de tela), então fica limitada
+MAX_TABLE_ROWS = 200
 
 
 def when(value) -> pd.Series:
-    """Horário legível em português, em vez do ISO cru."""
     return pd.to_datetime(value, format="ISO8601").dt.strftime("%d/%m/%Y %H:%M")
+
+
+SET_PAGE_LANGUAGE_TO_PORTUGUESE = (
+    "<script>parent.document.documentElement.lang = 'pt-BR';"
+    "window.frameElement.style.display = 'none';</script>"
+)
 
 
 def page_setup() -> None:
     st.set_page_config(page_title="SecOps Assistido", layout="wide")
-    # O Streamlit fixa <html lang="en">, e leitores de tela trocam a pronúncia pelo idioma da
-    # página. O conteúdo é em português, então corrigimos o atributo (WCAG 3.1.1). O script roda
-    # num iframe; depois de agir, o iframe se esconde para não virar uma parada de Tab nem um
-    # "frame" mudo.
-    components.html(
-        "<script>parent.document.documentElement.lang = 'pt-BR';"
-        "window.frameElement.style.display = 'none';</script>",
-        height=0,
-    )
+    components.html(SET_PAGE_LANGUAGE_TO_PORTUGUESE, height=0)
     st.html(charts.CSS)
     st.title("SecOps Assistido", anchor=False)
 
@@ -74,7 +69,7 @@ def kpis(metrics: dict) -> None:
 
 def overview(metrics: dict) -> None:
     logs = pd.DataFrame(call("/logs", limit=5000))
-    logs["timestamp"] = pd.to_datetime(logs["timestamp"], format="ISO8601")  # com ou sem µs
+    logs["timestamp"] = pd.to_datetime(logs["timestamp"], format="ISO8601")
     hourly = logs.set_index("timestamp").resample("h").size().rename("Eventos").rename_axis("Hora")
     peak = hourly.idxmax()
     st.header("Eventos por hora", anchor=False)
@@ -120,9 +115,7 @@ def overview(metrics: dict) -> None:
 
 
 def filtered_alerts(alerts: pd.DataFrame) -> pd.DataFrame:
-    """Desenha os filtros e devolve os alertas que passam, do mais antigo ao mais recente."""
     left, middle, right = st.columns(3)
-    # Checkboxes nativos em vez de multiselect: sem chips, e cada rótulo se explica sozinho.
     with left:
         severity = [
             s
@@ -182,13 +175,13 @@ def pick_alert(shown: pd.DataFrame) -> int:
 def explanation(alert_id: int) -> None:
     st.header(f"Explicação do alerta nº {alert_id}", anchor=False)
     result = call(f"/alerts/{alert_id}/explanation")
-    again = result["ai"]  # já há um resumo guardado: o botão pede outro
-    label = "Gerar de novo o resumo da IA" if again else "Pedir resumo da IA"
+    has_ai_summary = result["ai"]
+    label = "Gerar de novo o resumo da IA" if has_ai_summary else "Pedir resumo da IA"
     if st.button(f"{label} (pode levar até 2 min)", key="ai"):
         with st.spinner("O modelo local está lendo os logs em volta do alerta..."):
             try:
                 result = call(
-                    f"/alerts/{alert_id}/explanation", timeout=180, ai=True, refresh=again
+                    f"/alerts/{alert_id}/explanation", timeout=180, ai=True, refresh=has_ai_summary
                 )
             except OSError:
                 st.error("A API não respondeu a tempo")
@@ -225,7 +218,7 @@ def alert_logs(alert_id: int, user: str) -> None:
 def investigation() -> None:
     alerts = pd.DataFrame(call("/alerts", limit=5000))
     st.header("Alertas", anchor=False)
-    if alerts.empty:  # sem alertas o DataFrame nem tem colunas
+    if alerts.empty:
         st.info("Nenhum alerta detectado nos logs analisados.")
         return
     shown = filtered_alerts(alerts)
