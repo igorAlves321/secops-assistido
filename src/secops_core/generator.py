@@ -10,8 +10,12 @@ ACTIONS = ["ConsoleLogin", "GetObject", "PutObject", "ListBuckets", "DescribeIns
 SENSITIVE = ["StopLogging", "DeleteTrail", "AttachUserPolicy", "PutBucketPolicy"]
 ATTACKER_IP = "203.0.113.50"
 ROOT_IP = "10.0.1.10"
-EXTERNAL_IP = "8.8.8.8"  # público de verdade: faixas de documentação não contam como externas
+EXTERNAL_IP = "8.8.8.8"
 START = datetime(2026, 1, 5, tzinfo=UTC)
+DAYS = 7
+WORK_HOURS = range(9, 18)
+BRUTE_FORCE_ATTEMPTS = 20
+SECONDS_BETWEEN_ATTEMPTS = 6
 
 
 def _event(when: datetime, user: str, ip: str, action: str, success: bool, anomaly: bool) -> dict:
@@ -25,40 +29,76 @@ def _event(when: datetime, user: str, ip: str, action: str, success: bool, anoma
     }
 
 
+def _random_moment_at(rng: random.Random, hour: int) -> datetime:
+    day = rng.randrange(DAYS)
+    second = rng.randrange(3600)
+    return START + timedelta(days=day, hours=hour, seconds=second)
+
+
+def _random_work_moment(rng: random.Random) -> datetime:
+    day = rng.randrange(DAYS)
+    hour = rng.choice(WORK_HOURS)
+    second = rng.randrange(3600)
+    return START + timedelta(days=day, hours=hour, seconds=second)
+
+
+def _random_user(rng: random.Random) -> str:
+    return rng.choice(list(USERS))
+
+
+def _normal_activity(rng: random.Random, count: int) -> list[dict]:
+    logs = []
+    for _ in range(count):
+        user = _random_user(rng)
+        when = _random_work_moment(rng)
+        logs.append(_event(when, user, USERS[user], rng.choice(ACTIONS), True, False))
+    return logs
+
+
+def _brute_force(rng: random.Random) -> list[dict]:
+    day = rng.randrange(DAYS)
+    hour = rng.choice(WORK_HOURS)
+    start = START + timedelta(days=day, hours=hour)
+    victim = _random_user(rng)
+    return [
+        _event(
+            start + timedelta(seconds=SECONDS_BETWEEN_ATTEMPTS * attempt),
+            victim,
+            ATTACKER_IP,
+            "ConsoleLogin",
+            False,
+            True,
+        )
+        for attempt in range(BRUTE_FORCE_ATTEMPTS)
+    ]
+
+
+def _sensitive_actions_at_night(rng: random.Random) -> list[dict]:
+    logs = []
+    for action in SENSITIVE:
+        user = _random_user(rng)
+        logs.append(_event(_random_moment_at(rng, hour=3), user, USERS[user], action, True, True))
+    return logs
+
+
+def _root_login(rng: random.Random) -> list[dict]:
+    return [_event(_random_moment_at(rng, hour=2), "root", ROOT_IP, "ConsoleLogin", True, True)]
+
+
+def _access_from_external_ip(rng: random.Random) -> list[dict]:
+    user = _random_user(rng)
+    return [_event(_random_work_moment(rng), user, EXTERNAL_IP, "GetObject", True, True)]
+
+
 def generate(events: int, seed: int) -> list[dict]:
     rng = random.Random(seed)
-    logs = []
-    for _ in range(events):
-        user = rng.choice(list(USERS))
-        when = START + timedelta(
-            days=rng.randrange(7), hours=rng.randrange(9, 18), seconds=rng.randrange(3600)
-        )
-        logs.append(_event(when, user, USERS[user], rng.choice(ACTIONS), True, False))
-
-    burst = START + timedelta(days=rng.randrange(7), hours=rng.randrange(9, 18))
-    victim = rng.choice(list(USERS))
-    for i in range(20):
-        logs.append(
-            _event(
-                burst + timedelta(seconds=6 * i), victim, ATTACKER_IP, "ConsoleLogin", False, True
-            )
-        )
-
-    for action in SENSITIVE:
-        user = rng.choice(list(USERS))
-        when = START + timedelta(days=rng.randrange(7), hours=3, seconds=rng.randrange(3600))
-        logs.append(_event(when, user, USERS[user], action, True, True))
-
-    # Os cenários abaixo sorteiam depois dos de cima, para não mudar as anomalias de cada seed.
-    when = START + timedelta(days=rng.randrange(7), hours=2, seconds=rng.randrange(3600))
-    logs.append(_event(when, "root", ROOT_IP, "ConsoleLogin", True, True))
-
-    user = rng.choice(list(USERS))
-    when = START + timedelta(
-        days=rng.randrange(7), hours=rng.randrange(9, 18), seconds=rng.randrange(3600)
-    )
-    logs.append(_event(when, user, EXTERNAL_IP, "GetObject", True, True))
-
+    logs = [
+        *_normal_activity(rng, events),
+        *_brute_force(rng),
+        *_sensitive_actions_at_night(rng),
+        *_root_login(rng),
+        *_access_from_external_ip(rng),
+    ]
     return sorted(logs, key=lambda log: log["timestamp"])
 
 
