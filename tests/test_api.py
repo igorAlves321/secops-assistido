@@ -131,6 +131,16 @@ def test_alert_by_id_and_404(loaded):
     assert loaded.get("/alerts/abc").status_code == 422
 
 
+def test_alert_logs_are_the_users_logs_around_the_alert(loaded):
+    [burst] = loaded.get("/alerts", params={"rule": "login_falho"}).json()
+
+    logs = loaded.get(f"/alerts/{burst['id']}/logs").json()
+
+    assert {log["user"] for log in logs} == {burst["user"]}
+    assert sum(not log["success"] and log["action"] == "ConsoleLogin" for log in logs) == 20
+    assert loaded.get("/alerts/999999/logs").status_code == 404
+
+
 def test_explanation_defaults_to_template(loaded):
     first = loaded.get("/alerts", params={"severity": "high"}).json()[0]
 

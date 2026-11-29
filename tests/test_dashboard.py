@@ -51,9 +51,10 @@ class FakeApi:
         fail=None,
         logs=LOGS,
         run_summary=None,
+        alert_logs=LOGS,
     ):
         self.metrics, self.down, self.ai, self.run_error = metrics, down, ai, run_error
-        self.alerts, self.logs = alerts, logs
+        self.alerts, self.logs, self.alert_logs = alerts, logs, alert_logs
         self.run_summary = run_summary or {"logs": 9, "alertas_brutos": 3, "alertas": 2}
         self.fail = fail or {}  # prefixo do caminho -> exceção que a chamada levanta
         self.requests = []
@@ -83,6 +84,8 @@ class FakeApi:
                 {},
                 io.BytesIO(json.dumps({"detail": self.run_error}).encode()),
             )
+        elif route.startswith("/alerts/") and route.endswith("/logs"):
+            body = self.alert_logs
         elif route == "/run":
             body = self.run_summary
         else:  # /alerts/{id}/explanation
@@ -288,3 +291,20 @@ def test_run_button_warns_about_skipped_lines(app):
     assert at.sidebar.success[0].value == "2 alertas em 9 logs"
     assert "2 linhas inválidas" in at.sidebar.warning[0].value
     assert "linha 4" in at.sidebar.warning[0].value
+
+
+def test_expander_lists_the_logs_around_the_alert(app):
+    at, api = app()
+
+    [table] = at.expander[0].children.values()
+
+    assert ("GET", "/alerts/2/logs?limit=200") in api.requests
+    assert "<caption" in table.proto.body and "Logs de alice" in table.proto.body
+    assert table.proto.body.count("<tr>") == len(LOGS) + 1  # cabeçalho + uma linha por log
+    assert "07/01/2026 09:00:00" in table.proto.body
+
+
+def test_expander_says_when_there_are_no_logs(app):
+    at, _ = app(alert_logs=[])
+
+    assert at.expander[0].info[0].value == "Nenhum log desse usuário no período."

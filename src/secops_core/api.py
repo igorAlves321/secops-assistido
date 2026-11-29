@@ -85,6 +85,13 @@ def explanation(alert_id: int, conn: Conn, ai: bool = False) -> dict:
     return {"id": alert_id, "explanation": text, "ai": llm.MARKER in text}
 
 
+@app.get("/alerts/{alert_id}/logs")
+def alert_logs(alert_id: int, conn: Conn, limit: Limit = 500) -> list[LogEvent]:
+    """Logs do usuário em volta do alerta: os mesmos que o modelo local lê."""
+    found = _alert_or_404(conn, alert_id)
+    return db.get_logs(conn, found.user, *llm.context_window(found), limit)
+
+
 @app.get("/metrics")
 def metrics(conn: Conn) -> dict:
     return db.metrics(conn)

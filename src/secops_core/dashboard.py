@@ -205,3 +205,26 @@ with investigation:
                     "O Ollama não respondeu; mostrando só a explicação padrão. Rode `make llm`."
                 )
         st.markdown(result["explanation"])
+        with st.expander("Logs do usuário em volta do alerta"):
+            context = pd.DataFrame(call(f"/alerts/{alert_id}/logs", limit=MAX_TABLE_ROWS))
+            if context.empty:
+                st.info("Nenhum log desse usuário no período.")
+            else:
+                times = pd.to_datetime(context["timestamp"], format="ISO8601")
+                st.html(
+                    charts.table_html(
+                        f"Logs de {rows.loc[alert_id, 'user']} de 30 min antes do início a "
+                        "30 min depois do fim do alerta (UTC)",
+                        ["Horário", "IP de origem", "Ação", "Resultado"],
+                        [
+                            [t, ip, action, "ok" if ok else "falhou"]
+                            for t, ip, action, ok in zip(
+                                times.dt.strftime("%d/%m/%Y %H:%M:%S"),
+                                context["source_ip"],
+                                context["action"],
+                                context["success"],
+                            )
+                        ],
+                        "logs-alerta",
+                    )
+                )

@@ -2,7 +2,7 @@ import json
 import os
 import sqlite3
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import datetime, timedelta
 from itertools import groupby
 from urllib.request import Request, urlopen
 
@@ -74,6 +74,11 @@ def build_prompt(alert: Alert, context: list[LogEvent]) -> str:
     )
 
 
+def context_window(alert: Alert) -> tuple[datetime, datetime]:
+    """Período dos logs que explicam o alerta: o comportamento todo, com folga dos dois lados."""
+    return alert.timestamp - CONTEXT, alert_end(alert) + CONTEXT
+
+
 def enhance(
     conn: sqlite3.Connection, alert_id: int, ask: Callable[[str], str | None] | None = None
 ) -> str | None:
@@ -86,9 +91,7 @@ def enhance(
     if alert.explanation and MARKER in alert.explanation:
         return alert.explanation
 
-    context = db.get_logs(
-        conn, alert.user, alert.timestamp - CONTEXT, alert_end(alert) + CONTEXT, limit=500
-    )
+    context = db.get_logs(conn, alert.user, *context_window(alert), limit=500)
     answer = (ask or ask_ollama)(build_prompt(alert, context))
     base = alert.explanation or explain(alert)
     if answer is None:

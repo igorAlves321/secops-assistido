@@ -47,6 +47,7 @@ Documentação interativa em `/docs`.
 |---|---|
 | `POST /run` | lê `data/logs_simulados.jsonl`, roda os detectores e substitui logs e alertas; linhas inválidas são puladas e contadas em `linhas_ignoradas` |
 | `GET /alerts`, `GET /alerts/{id}` | alertas, com filtros `severity`, `detector`, `user`, `rule`, `limit` e `offset` |
+| `GET /alerts/{id}/logs` | logs do usuário em volta do alerta (os mesmos que o Ollama lê) |
 | `GET /alerts/{id}/explanation` | explicação por template; `?ai=true` pede também o resumo do Ollama (20 a 90 s) |
 | `GET /logs` | logs, com filtros `user`, `action`, `start`, `end`, `limit` e `offset` |
 | `GET /metrics` | totais e quebras por gravidade, detector e usuário |
