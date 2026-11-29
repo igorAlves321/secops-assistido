@@ -119,6 +119,21 @@ def test_prompt_truncates_long_context(monkeypatch):
     assert "... e mais 7 trechos" in prompt
 
 
+def test_zscore_context_covers_the_whole_alert_hour():
+    conn = db.connect(":memory:")
+    peak = [
+        LogEvent(T0 + timedelta(minutes=45, seconds=i), "carla", "10.0.1.13", "GetObject", True)
+        for i in range(30)
+    ]
+    db.insert_logs(conn, peak)
+    db.insert_alerts(conn, [Alert("zscore", "high", "carla", T0, "30 eventos em 1 hora")])
+    prompts = []
+
+    llm.enhance(conn, db.get_alerts(conn)[0].id, ask=lambda p: prompts.append(p))
+
+    assert "(30 eventos)" in prompts[0]
+
+
 def test_enhance_adds_model_analysis_and_stores_it():
     conn, alert = make_db()
     prompts = []

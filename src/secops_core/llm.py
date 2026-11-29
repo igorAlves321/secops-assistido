@@ -10,9 +10,10 @@ from secops_core import db
 from secops_core.alert import Alert
 from secops_core.explain import explain
 from secops_core.parser import LogEvent
+from secops_core.pipeline import alert_end
 
 MARKER = "Atividade em volta do alerta (resumo do modelo local, pode conter erros):"
-CONTEXT = timedelta(minutes=30)  # logs do usuário antes e depois do alerta
+CONTEXT = timedelta(minutes=30)  # logs do usuário antes do início e depois do fim do alerta
 MAX_CONTEXT_LINES = 25
 MAX_TOKENS = 150  # a CPU gera ~5 tokens/s; limita a espera
 
@@ -86,7 +87,7 @@ def enhance(
         return alert.explanation
 
     context = db.get_logs(
-        conn, alert.user, alert.timestamp - CONTEXT, alert.timestamp + CONTEXT, limit=500
+        conn, alert.user, alert.timestamp - CONTEXT, alert_end(alert) + CONTEXT, limit=500
     )
     answer = (ask or ask_ollama)(build_prompt(alert, context))
     base = alert.explanation or explain(alert)

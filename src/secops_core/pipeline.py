@@ -2,7 +2,7 @@ import os
 import sqlite3
 from collections import defaultdict
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from secops_core import db
@@ -18,7 +18,8 @@ WINDOW = timedelta(minutes=5)
 SPAN = {"zscore": timedelta(hours=1)}  # o alerta do Z-Score cobre a hora inteira
 
 
-def _end(alert: Alert):
+def alert_end(alert: Alert) -> datetime:
+    """Até onde vai o comportamento que o alerta cobre."""
     return alert.timestamp + SPAN.get(alert.detector, WINDOW)
 
 
@@ -32,14 +33,14 @@ def merge(alerts: list[Alert]) -> list[Alert]:
     merged = []
     for group in by_user.values():
         group.sort(key=lambda a: a.timestamp)
-        cluster, end = [group[0]], _end(group[0])
+        cluster, end = [group[0]], alert_end(group[0])
         for alert in [*group[1:], None]:  # None fecha o último grupo
             if alert and alert.timestamp < end:
                 cluster.append(alert)
-                end = max(end, _end(alert))
+                end = max(end, alert_end(alert))
                 continue
             merged.extend(_pick(cluster))
-            cluster, end = ([alert], _end(alert)) if alert else ([], None)
+            cluster, end = ([alert], alert_end(alert)) if alert else ([], None)
     return sorted(merged, key=lambda a: (a.timestamp, a.user))
 
 
