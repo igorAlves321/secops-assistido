@@ -147,6 +147,38 @@ rode `make llm` uma vez; o modelo fica guardado no volume `ollama`.
 Fora do Docker, o código procura um Ollama em `http://localhost:11434` com o modelo `qwen2.5:3b`;
 `OLLAMA_URL` e `OLLAMA_MODEL` trocam esses valores, e `OLLAMA_URL=` (vazio) desliga a IA.
 
+## Contribuição por papel
+
+| Papel | O que construiu |
+|---|---|
+| **Arquiteto de Solução** | Núcleo `secops_core` em módulos pequenos, o mesmo para o Modo A e o Modo B ([diagrama](docs/arquitetura-secops-v2.jpg)); fluxo gerador → parser → detectores → fusão → SQLite em [`pipeline.py`](src/secops_core/pipeline.py); persistência em [`db.py`](src/secops_core/db.py) (WAL, índices, troca de logs e alertas numa transação só e migração de bancos antigos); caminhos de dados em [`config.py`](src/secops_core/config.py). |
+| **Cloud Practitioner / SecOps** | Seis cenários de ataque plantados em [`generator.py`](src/secops_core/generator.py) (força bruta, adulteração do CloudTrail, escalada de privilégio, S3 público, uso do root e IP externo); regras de CloudTrail em [`detectors/rules.py`](src/secops_core/detectors/rules.py), registradas na lista `RULES`; fusão de alertas sobrepostos em [`merge.py`](src/secops_core/merge.py), sem perder regras distintas. |
+| **Cientista de Dados** | Validação e normalização dos eventos em [`parser.py`](src/secops_core/parser.py); Z-Score do volume por usuário e hora em [`detectors/zscore.py`](src/secops_core/detectors/zscore.py); Isolation Forest sobre o comportamento de cada evento em [`detectors/iforest.py`](src/secops_core/detectors/iforest.py), com semente fixa para dar o mesmo resultado a cada execução. |
+| **Backend** | API FastAPI em [`api.py`](src/secops_core/api.py), com Swagger em `/docs`; explicação por templates Jinja2 em [`explain.py`](src/secops_core/explain.py) e [`templates/`](src/secops_core/templates); resumo do modelo local com volta ao template em [`llm.py`](src/secops_core/llm.py) e [`ollama.py`](src/secops_core/ollama.py). |
+| **Infra / Frontend** | Ambiente em Docker ([`Dockerfile`](Dockerfile), [`compose.yaml`](compose.yaml), [`Makefile`](Makefile), [`start.sh`](start.sh), [`.devcontainer/`](.devcontainer)); dashboard Streamlit em [`dashboard.py`](src/secops_core/dashboard.py), [`charts.py`](src/secops_core/charts.py) e [`api_client.py`](src/secops_core/api_client.py), auditado para WCAG 2.2 AA por [`scripts/a11y_audit.py`](scripts/a11y_audit.py); testes em [`tests/`](tests) e CI em [`.github/workflows/ci.yml`](.github/workflows/ci.yml). |
+
+## Checklist Mãos na Tech
+
+As cinco perguntas do "Checklist antes de publicar qualquer solução" da proposta, respondidas
+para o Modo A (local):
+
+- [x] **O problema que a solução resolve está claro em poucas linhas?** Sim. Times de segurança
+  recebem logs de auditoria demais para ler um a um e alertas sem contexto. O SecOps Assistido
+  junta regras, estatística e aprendizado de máquina para achar o que é suspeito e explica cada
+  alerta em português simples, sem SIEM pago e sem API de LLM paga.
+- [x] **As permissões de IAM seguem o princípio do menor privilégio?** No Modo A não há conta AWS,
+  credencial nem papel de IAM: tudo roda na máquina. A API e o dashboard rodam nos containers com
+  um usuário comum (`app`, uid 1000), não como root, e o `.env` fica fora do Git. Quando o Modo B
+  for construído, cada Lambda terá um papel próprio só com as ações de que precisa.
+- [x] **Todos os serviços usados estão dentro do Free Tier ou são gratuitos?** Sim, custo zero:
+  Python, SQLite, scikit-learn, FastAPI, Streamlit, Jinja2 e Ollama são livres e rodam
+  localmente, e o GitHub Actions é gratuito para repositórios públicos.
+- [x] **O time revisou e encerrou recursos que não precisam mais ficar ativos?** Sim. Nada fica
+  ligado na nuvem. `make down` derruba todos os containers, inclusive o Ollama, e
+  `docker compose --profile llm down -v` também apaga o volume do modelo (cerca de 2 GB).
+- [x] **Cada papel da equipe documentou o que construiu?** Sim, na seção
+  [Contribuição por papel](#contribuição-por-papel).
+
 ## Referências
 
 O catálogo de regras de CloudTrail (adulteração do log, escalada de privilégio, S3 público e uso do
