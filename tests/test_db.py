@@ -1,4 +1,5 @@
 import sqlite3
+import time
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
@@ -109,6 +110,24 @@ def test_get_logs_filters_by_time_range(conn):
     db.insert_logs(conn, [event(minute=m) for m in (0, 10, 20, 30)])
 
     got = db.get_logs(conn, start=WHEN.replace(minute=10), end=WHEN.replace(minute=30))
+
+    assert [e.timestamp.minute for e in got] == [10, 20]
+
+
+@pytest.fixture
+def server_in_brasilia(monkeypatch):
+    monkeypatch.setenv("TZ", "BRT3")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_time_filter_without_timezone_is_read_as_utc(conn, server_in_brasilia):
+    db.insert_logs(conn, [event(minute=m) for m in (0, 10, 20)])
+    naive_start = WHEN.replace(minute=10, tzinfo=None)
+
+    got = db.get_logs(conn, start=naive_start)
 
     assert [e.timestamp.minute for e in got] == [10, 20]
 

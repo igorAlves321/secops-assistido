@@ -68,7 +68,11 @@ def _add_rule_column_to_old_alerts(conn: sqlite3.Connection) -> None:
 
 
 def _utc(when: datetime | None) -> str | None:
-    return when.astimezone(UTC).isoformat() if when else None
+    if when is None:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    return when.astimezone(UTC).isoformat()
 
 
 def replace_logs_and_alerts(
