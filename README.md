@@ -36,8 +36,9 @@ gerador ──> logs_simulados.jsonl ──> parser ──> detectores ──> p
 2. **Detectores** (`detectors/`, `grouping.py`): regras (adulteração do log, escalada de privilégio, S3 público, uso do root, 5+ logins falhos seguidos, sucesso de IP externo),
    Z-Score do volume por usuário e hora, e Isolation Forest sobre o comportamento de cada evento.
 3. **Pipeline** (`pipeline.py`, `merge.py`): roda os três, junta alertas do mesmo usuário com janelas que se
-   sobrepõem (fica o mais grave, com os detectores que concordaram; regras diferentes
-   nunca se apagam) e grava no SQLite, substituindo os logs e alertas da execução anterior.
+   sobrepõem (fica o mais grave e, no empate, o de maior score, com os detectores que
+   concordaram; regras diferentes e ações diferentes da mesma regra nunca se apagam) e grava no
+   SQLite, substituindo os logs e alertas da execução anterior.
 4. **Explicação** (`explain.py`, `llm.py`, `ollama.py`): todo alerta tem uma explicação por template Jinja2, na hora.
    Sob demanda, o Ollama acrescenta um resumo da atividade em volta do alerta; se ele falhar, vale o template.
 
