@@ -35,6 +35,14 @@ def test_endpoints_are_empty_before_the_first_run(client):
     assert client.get("/metrics").json()["alerts"] == 0
 
 
+def test_deleting_the_database_while_running_starts_an_empty_one(loaded, tmp_path):
+    (tmp_path / "secops.db").unlink()
+
+    assert loaded.get("/alerts").json() == []
+    assert loaded.post("/run").status_code == 200
+    assert loaded.get("/alerts").json() != []
+
+
 def test_run_without_logs_file_is_404(client):
     response = client.post("/run")
 

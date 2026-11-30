@@ -37,10 +37,13 @@ OLD_UNIQUE_KEY_ON_LOGS = "SELECT 1 FROM sqlite_master WHERE name = 'sqlite_autoi
 
 def connect(path: str | Path | None = None) -> sqlite3.Connection:
     path = str(path or config.db_path())
-    if path != ":memory:":
+    is_new_file = path != ":memory:" and not Path(path).exists()
+    if is_new_file:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, timeout=30, check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    if is_new_file:
+        create_tables(conn)
     return conn
 
 
