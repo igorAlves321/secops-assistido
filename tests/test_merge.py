@@ -10,8 +10,11 @@ from secops_core.parser import parse_event
 T0 = datetime(2026, 1, 5, 10, 0, tzinfo=UTC)
 
 
-def alert(detector, severity="medium", user="alice", minutes=0, description="x", rule=None):
-    return Alert(detector, severity, user, T0 + timedelta(minutes=minutes), description, rule=rule)
+def alert(
+    detector, severity="medium", user="alice", minutes=0, description="x", rule=None, score=None
+):
+    when = T0 + timedelta(minutes=minutes)
+    return Alert(detector, severity, user, when, description, score=score, rule=rule)
 
 
 def test_overlapping_alerts_of_same_user_become_one():
@@ -75,6 +78,48 @@ def test_same_rule_in_the_same_window_becomes_one():
     )
 
     assert len(result) == 1
+
+
+def test_different_actions_of_the_same_rule_are_all_kept():
+    result = merge(
+        [
+            alert("rules", "high", description="Ação sensível StopLogging", rule="adulteracao_log"),
+            alert(
+                "rules",
+                "high",
+                minutes=2,
+                description="Ação sensível DeleteTrail",
+                rule="adulteracao_log",
+            ),
+        ]
+    )
+
+    assert [a.description for a in result] == [
+        "Ação sensível StopLogging",
+        "Ação sensível DeleteTrail",
+    ]
+
+
+def test_higher_score_wins_between_equal_alerts():
+    [result] = merge(
+        [
+            alert("iforest", "high", minutes=0, score=0.4),
+            alert("iforest", "high", minutes=2, score=0.9),
+        ]
+    )
+
+    assert result.score == 0.9
+
+
+def test_two_failed_login_bursts_under_one_zscore_hour_are_both_kept():
+    small = alert("rules", "high", minutes=5, description="5 logins", rule="login_falho", score=5)
+    large = alert(
+        "rules", "high", minutes=25, description="20 logins", rule="login_falho", score=20
+    )
+
+    result = merge([alert("zscore", "high", score=4.0), small, large])
+
+    assert [a.description for a in result] == ["5 logins", "20 logins (também: zscore)"]
 
 
 def test_root_doing_sensitive_action_keeps_both_rules():

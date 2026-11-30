@@ -39,18 +39,25 @@ def _overlapping_groups(alerts: list[Alert]) -> list[list[Alert]]:
     return groups
 
 
+def _relevance(alert: Alert) -> tuple[int, int, float]:
+    return SEVERITY_RANK[alert.severity], DETECTOR_PRIORITY[alert.detector], alert.score or 0
+
+
+def _finding(alert: Alert) -> tuple[str, str] | None:
+    if alert.detector != "rules":
+        return None
+    return alert.rule, alert.description
+
+
 def _most_relevant(group: list[Alert]) -> list[Alert]:
-    best, *others = sorted(
-        group,
-        key=lambda alert: (SEVERITY_RANK[alert.severity], DETECTOR_PRIORITY[alert.detector]),
-        reverse=True,
-    )
+    best, *others = sorted(group, key=_relevance, reverse=True)
     kept, dropped = [best], []
-    rules_kept = {best.rule} if best.detector == "rules" else set()
+    findings_kept = {_finding(best)}
     for alert in others:
-        if alert.detector == "rules" and alert.rule not in rules_kept:
+        finding = _finding(alert)
+        if finding and finding not in findings_kept:
             kept.append(alert)
-            rules_kept.add(alert.rule)
+            findings_kept.add(finding)
         else:
             dropped.append(alert)
 
