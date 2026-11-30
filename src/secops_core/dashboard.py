@@ -176,21 +176,25 @@ def pick_alert(shown: pd.DataFrame) -> int:
     )
 
 
+def ask_ai_summary(alert_id: int, refresh: bool) -> dict | None:
+    with st.spinner("O modelo local está lendo os logs em volta do alerta..."):
+        try:
+            return call(f"/alerts/{alert_id}/explanation", timeout=180, ai=True, refresh=refresh)
+        except OSError:
+            st.error("A API não respondeu a tempo")
+            return None
+
+
 def explanation(alert_id: int) -> None:
     st.header(f"Explicação do alerta nº {alert_id}", anchor=False)
     result = call(f"/alerts/{alert_id}/explanation")
     has_ai_summary = result["ai"]
     label = "Gerar de novo o resumo da IA" if has_ai_summary else "Pedir resumo da IA"
     if st.button(f"{label} (pode levar até 2 min)", key="ai"):
-        with st.spinner("O modelo local está lendo os logs em volta do alerta..."):
-            try:
-                result = call(
-                    f"/alerts/{alert_id}/explanation", timeout=180, ai=True, refresh=has_ai_summary
-                )
-            except OSError:
-                st.error("A API não respondeu a tempo")
-        if not result["ai"]:
+        ai_result = ask_ai_summary(alert_id, refresh=has_ai_summary)
+        if ai_result and not ai_result["ai"]:
             st.warning("O Ollama não respondeu; mostrando só a explicação padrão. Rode `make llm`.")
+        result = ai_result or result
     st.markdown(result["explanation"])
 
 

@@ -274,8 +274,8 @@ def test_ai_button_keeps_template_when_api_times_out(app):
 
     at.button(key="ai").click().run()
 
-    assert at.error[0].value == "A API não respondeu a tempo"
-    assert "make llm" in at.warning[0].value
+    assert [e.value for e in at.error] == ["A API não respondeu a tempo"]
+    assert not at.warning
     assert explanation(at) == "Explicação do alerta 2"
     assert not at.exception
 
