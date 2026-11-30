@@ -1,3 +1,5 @@
+import io
+
 import pytest
 
 from secops_core import ollama
@@ -7,6 +9,27 @@ def test_ask_returns_stripped_answer(fake_ollama):
     assert ollama.ask("oi") == "Parece força bruta."
     assert fake_ollama.requests[0]["model"] == "modelo-teste"
     assert fake_ollama.requests[0]["stream"] is False
+
+
+def test_ask_ignores_trailing_slash_in_url(monkeypatch):
+    opened = []
+
+    def fake_urlopen(request, timeout):
+        opened.append(request.full_url)
+        return io.BytesIO(b'{"response": "ok"}')
+
+    monkeypatch.setenv("OLLAMA_URL", "http://ollama:11434/")
+    monkeypatch.setattr(ollama, "urlopen", fake_urlopen)
+
+    assert ollama.ask("oi") == "ok"
+    assert opened == ["http://ollama:11434/api/generate"]
+
+
+@pytest.mark.parametrize("timeout", ["", "dois minutos"])
+def test_ask_with_invalid_timeout_uses_the_default(fake_ollama, monkeypatch, timeout):
+    monkeypatch.setenv("OLLAMA_TIMEOUT", timeout)
+
+    assert ollama.ask("oi") == "Parece força bruta."
 
 
 def test_ask_with_empty_url_is_off(monkeypatch):

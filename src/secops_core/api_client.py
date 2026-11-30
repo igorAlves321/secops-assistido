@@ -8,7 +8,7 @@ DEFAULT_URL = "http://localhost:8080"
 
 
 def call(path: str, method: str = "GET", timeout: float = 10, **params):
-    url = os.environ.get("SECOPS_API_URL", DEFAULT_URL) + path
+    url = os.environ.get("SECOPS_API_URL", DEFAULT_URL).rstrip("/") + path
     filled_params = {name: value for name, value in params.items() if value}
     if filled_params:
         url += "?" + urlencode(filled_params)

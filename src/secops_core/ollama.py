@@ -4,15 +4,22 @@ from urllib.request import Request, urlopen
 
 DEFAULT_URL = "http://localhost:11434"
 DEFAULT_MODEL = "qwen2.5:3b"
-DEFAULT_TIMEOUT_SECONDS = "120"
+DEFAULT_TIMEOUT_SECONDS = 120.0
 MAX_TOKENS = 150
 KEEP_MODEL_LOADED_FOR = "30m"
 
 
+def _timeout_seconds() -> float:
+    try:
+        return float(os.environ["OLLAMA_TIMEOUT"])
+    except (KeyError, ValueError):
+        return DEFAULT_TIMEOUT_SECONDS
+
+
 def ask(prompt: str) -> str | None:
-    url = os.environ.get("OLLAMA_URL", DEFAULT_URL)
+    url = os.environ.get("OLLAMA_URL", DEFAULT_URL).rstrip("/")
     model = os.environ.get("OLLAMA_MODEL", DEFAULT_MODEL)
-    timeout = float(os.environ.get("OLLAMA_TIMEOUT", DEFAULT_TIMEOUT_SECONDS))
+    timeout = _timeout_seconds()
     ollama_disabled = not url or not model
     if ollama_disabled:
         return None
