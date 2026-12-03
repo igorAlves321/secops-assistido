@@ -66,21 +66,6 @@ Documentação interativa em `/docs`.
   rotulado como "pode conter erros". O veredito vem das regras e dos templates.
 - A primeira chamada ao Ollama pode passar de 90 s (carga do modelo); depois, de 20 a 35 s em CPU.
 
-### Acessibilidade
-
-O dashboard é auditado contra WCAG 2.2 AA num Chromium real, com axe-core, em 1280 px e 320 px:
-
-```bash
-make a11y
-```
-
-Falha se achar qualquer violação (também confere idioma, títulos, reflow e se os gráficos renderizaram).
-Gráficos e tabelas são HTML próprio (`charts.py`): o dado sempre está em texto e o desenho é reforço.
-O tema (`.streamlit/config.toml`) garante o contraste. Limites do Streamlit que não dá para corrigir:
-os rótulos internos dos controles ("Main menu", "Collapse sidebar") ficam em inglês, e o
-`<html lang>` é corrigido por script. Testar com um leitor de tela de verdade (NVDA, VoiceOver) ainda
-é necessário: ferramentas automáticas cobrem só parte do WCAG.
-
 ## Ambiente
 
 Docker Compose com a pasta do projeto montada nos containers, para hot reload do código.
